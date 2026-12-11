@@ -4,6 +4,8 @@ A Next.js dashboard and stakeholder report for NRT Doctors' WhatsApp Business (W
 It shows per-clinic message volume, the marketing vs utility split, month-wise billed / collected /
 pending amounts, collection progress, and the prepaid + postpaid client master.
 
+**Published report:** https://kishangupta-nrt.github.io/waba-report-web/
+
 The app keeps its own local SQLite database so the dashboard stays fast and keeps working even when
 Google Sheets is unavailable. Data can be refreshed from the "NRT Doctors WABA Billing" Google Sheet,
 imported from a CSV, or reset to the bundled sample dataset.
@@ -119,7 +121,10 @@ To publish:
 1. Commit and push `docs/` to the `main` branch.
 2. In GitHub → **Settings → Pages**, set **Source** to *Deploy from a branch*, branch `main`, folder
    `/docs`.
-3. The report is served from `https://<owner>.github.io/<repo>/`.
+3. The report is served from `https://<owner>.github.io/<repo>/` — for this repository,
+   <https://kishangupta-nrt.github.io/waba-report-web/>.
+
+The workflow in `.github/workflows/static.yml` publishes `docs/` to Pages on every push to `main`.
 
 Re-run `npm run report:build` and commit the updated `docs/` whenever the sheet changes.
 
