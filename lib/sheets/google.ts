@@ -1,0 +1,203 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { sheetInfo } from "@/lib/data";
+import { parseDelimited } from "./csv";
+import type { SheetTab } from "./parse";
+
+const SHEETS_API = "https://sheets.googleapis.com/v4/spreadsheets";
+const TOKEN_URL = "https://oauth2.googleapis.com/token";
+
+interface ServiceAccount {
+  client_email: string;
+  private_key: string;
+}
+
+export interface GoogleWorkbook {
+  mode: "service-account" | "api-key" | "published-csv";
+  title: string;
+  tabs: SheetTab[];
+}
+
+function readServiceAccount(): ServiceAccount | null {
+  const candidates = [
+    process.env.GOOGLE_SERVICE_ACCOUNT_FILE,
+    path.join(process.cwd(), "secrets", "service-account.json"),
+    path.join(process.cwd(), "secrets", "service_account.json"),
+  ].filter(Boolean) as string[];
+
+  for (const candidate of candidates) {
+    const file = path.isAbsolute(candidate) ? candidate : path.join(process.cwd(), candidate);
+    try {
+      if (!fs.existsSync(file)) continue;
+      const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+      if (parsed.client_email && parsed.private_key) return parsed as ServiceAccount;
+    } catch {
+      /* try the next source */
+    }
+  }
+
+  if (process.env.GOOGLE_SERVICE_ACCOUNT_JSON) {
+    try {
+      const parsed = JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT_JSON);
+      if (parsed.client_email && parsed.private_key) return parsed as ServiceAccount;
+    } catch {
+      /* ignore */
+    }
+  }
+
+  const email = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
+  const key = process.env.GOOGLE_PRIVATE_KEY;
+  if (email && key) {
+    return { client_email: email, private_key: key.replace(/\\n/g, "\n") };
+  }
+
+  return null;
+}
+
+export function googleSyncConfigured(): boolean {
+  if (process.env.GOOGLE_SHEETS_CSV_URL) return true;
+  if (process.env.GOOGLE_SHEETS_API_KEY) return true;
+  return readServiceAccount() != null;
+}
+
+async function serviceAccountToken(account: ServiceAccount): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  const header = Buffer.from(JSON.stringify({ alg: "RS256", typ: "JWT" })).toString("base64url");
+  const claims = Buffer.from(
+    JSON.stringify({
+      iss: account.client_email,
+      scope: "https://www.googleapis.com/auth/spreadsheets.readonly",
+      aud: TOKEN_URL,
+      iat: now,
+      exp: now + 3600,
+    }),
+  ).toString("base64url");
+
+  const signature = crypto
+    .sign("RSA-SHA256", Buffer.from(`${header}.${claims}`), account.private_key)
+    .toString("base64url");
+
+  const response = await fetch(TOKEN_URL, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion: `${header}.${claims}.${signature}`,
+    }),
+  });
+
+  const json = (await response.json()) as { access_token?: string; error_description?: string; error?: string };
+  if (!response.ok || !json.access_token) {
+    throw new Error(
+      `Google authentication failed: ${json.error_description ?? json.error ?? response.statusText}`,
+    );
+  }
+  return json.access_token;
+}
+
+async function listSheets(
+  apiKey: string | null,
+  token: string | null,
+): Promise<{ title: string; sheetId: number; hidden?: boolean }[]> {
+  const { id } = sheetInfo();
+  const url = new URL(`${SHEETS_API}/${id}`);
+  url.searchParams.set("fields", "properties.title,sheets.properties(title,sheetId,hidden)");
+  if (apiKey) url.searchParams.set("key", apiKey);
+
+  const response = await fetch(url, {
+    headers: token ? { authorization: `Bearer ${token}` } : undefined,
+    cache: "no-store",
+  });
+  const json = (await response.json()) as any;
+  if (!response.ok) {
+    const reason = json?.error?.message ?? response.statusText;
+    throw new Error(
+      `Could not open the spreadsheet (${response.status}): ${reason}. ` +
+        `Share the sheet with the service account as a Viewer, or check the sheet id.`,
+    );
+  }
+  return (json.sheets ?? []).map((sheet: any) => ({
+    title: sheet.properties?.title ?? "",
+    sheetId: Number(sheet.properties?.sheetId ?? 0),
+    hidden: Boolean(sheet.properties?.hidden),
+  }));
+}
+
+async function fetchValues(
+  title: string,
+  apiKey: string | null,
+  token: string | null,
+): Promise<string[][]> {
+  const { id } = sheetInfo();
+  const quoted = `'${title.replace(/'/g, "''")}'!A1:ZZ5000`;
+  const url = new URL(`${SHEETS_API}/${id}/values/${encodeURIComponent(quoted)}`);
+  url.searchParams.set("majorDimension", "ROWS");
+  url.searchParams.set("valueRenderOption", "FORMATTED_VALUE");
+  if (apiKey) url.searchParams.set("key", apiKey);
+
+  const response = await fetch(url, {
+    headers: token ? { authorization: `Bearer ${token}` } : undefined,
+    cache: "no-store",
+  });
+  const json = (await response.json()) as any;
+  if (!response.ok) {
+    throw new Error(
+      `Could not read “${title}” (${response.status}): ${json?.error?.message ?? response.statusText}`,
+    );
+  }
+  const values: unknown[][] = json.values ?? [];
+  return values.map((row) => row.map((cell) => (cell == null ? "" : String(cell))));
+}
+
+export async function fetchGoogleWorkbook(): Promise<GoogleWorkbook> {
+  const publishedCsv = process.env.GOOGLE_SHEETS_CSV_URL;
+  if (publishedCsv) {
+    const response = await fetch(publishedCsv, { cache: "no-store" });
+    if (!response.ok) {
+      throw new Error(
+        `Could not download the published CSV (${response.status}). Check GOOGLE_SHEETS_CSV_URL.`,
+      );
+    }
+    const text = await response.text();
+    return {
+      mode: "published-csv",
+      title: "Published CSV",
+      tabs: [{ name: "Published CSV", values: parseDelimited(text) }],
+    };
+  }
+
+  const apiKey = process.env.GOOGLE_SHEETS_API_KEY ?? null;
+  const account = readServiceAccount();
+  const token = account ? await serviceAccountToken(account) : null;
+
+  if (!apiKey && !token) {
+    throw new Error(
+      "Google Sheets is not configured yet. Add a service account file at secrets/service-account.json " +
+        "(share the sheet with its client_email) or set GOOGLE_SHEETS_API_KEY / GOOGLE_SHEETS_CSV_URL in .env.local.",
+    );
+  }
+
+  const sheets = await listSheets(apiKey, token);
+  const visible = sheets.filter((sheet) => !sheet.hidden && sheet.title);
+  if (!visible.length) throw new Error("The spreadsheet has no readable tabs.");
+
+  const tabs: SheetTab[] = [];
+  const batchSize = 4;
+  for (let start = 0; start < visible.length; start += batchSize) {
+    const batch = visible.slice(start, start + batchSize);
+    const results = await Promise.all(
+      batch.map(async (sheet) => ({
+        name: sheet.title,
+        values: await fetchValues(sheet.title, apiKey, token),
+      })),
+    );
+    tabs.push(...results);
+  }
+
+  return {
+    mode: token ? "service-account" : "api-key",
+    title: "NRT Doctors WABA Billing",
+    tabs,
+  };
+}

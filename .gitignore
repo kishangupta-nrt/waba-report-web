@@ -1,0 +1,15 @@
+node_modules
+.next
+out
+build
+dist
+*.log
+.env
+.env.local
+secrets/
+data/*.db
+data/*.db-shm
+data/*.db-wal
+.DS_Store
+next-env.d.ts
+tsconfig.tsbuildinfo
