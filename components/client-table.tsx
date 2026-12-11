@@ -119,6 +119,7 @@ export function ClientUsageTable({ clients }: { clients: ClientAggregate[] }) {
       <Table className="min-w-[980px]">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
+            <TableHead className="w-12 text-right">#</TableHead>
             <TableHead className="min-w-[230px]">
               <SortButton
                 label="Client"
@@ -184,16 +185,17 @@ export function ClientUsageTable({ clients }: { clients: ClientAggregate[] }) {
         <TableBody>
           {visible.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={10} className="h-24 text-center text-sm text-muted-foreground">
+              <TableCell colSpan={11} className="h-24 text-center text-sm text-muted-foreground">
                 No clients match the current filters.
               </TableCell>
             </TableRow>
           ) : null}
-          {visible.map((client) => {
+          {visible.map((client, index) => {
             const isOpen = expanded === client.id;
             return (
               <ClientRow
                 key={client.id}
+                serial={safePage * PAGE_SIZE + index + 1}
                 client={client}
                 isOpen={isOpen}
                 maxVolume={maxVolume}
@@ -204,7 +206,7 @@ export function ClientUsageTable({ clients }: { clients: ClientAggregate[] }) {
         </TableBody>
         <TableFooter>
           <TableRow className="hover:bg-transparent">
-            <TableCell colSpan={3} className="font-semibold">
+            <TableCell colSpan={4} className="font-semibold">
               {sorted.length} clients
             </TableCell>
             <TableCell className="text-right font-semibold tabular">{num(totals.total)}</TableCell>
@@ -258,11 +260,13 @@ export function ClientUsageTable({ clients }: { clients: ClientAggregate[] }) {
 }
 
 function ClientRow({
+  serial,
   client,
   isOpen,
   maxVolume,
   onToggle,
 }: {
+  serial: number;
   client: ClientAggregate;
   isOpen: boolean;
   maxVolume: number;
@@ -277,6 +281,9 @@ function ClientRow({
         onClick={onToggle}
         aria-expanded={isOpen}
       >
+        <TableCell className="text-right tabular text-[12px] text-muted-foreground">
+          {serial}
+        </TableCell>
         <TableCell>
           <div className="flex items-center gap-2.5">
             <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-secondary text-[11px] font-semibold text-secondary-foreground">
@@ -332,7 +339,7 @@ function ClientRow({
       </TableRow>
       {isOpen ? (
         <TableRow className="bg-muted/25 hover:bg-muted/25">
-          <TableCell colSpan={10} className="p-0">
+          <TableCell colSpan={11} className="p-0">
             <div className="grid gap-5 px-5 py-4 lg:grid-cols-[1.6fr_1fr]">
               <div>
                 <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">

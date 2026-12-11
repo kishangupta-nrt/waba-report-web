@@ -120,6 +120,7 @@ export function ClientDirectory({
         <Table className="min-w-[1080px]">
           <TableHeader className="sticky top-0 z-10 bg-card shadow-[0_1px_0_var(--border)]">
             <TableRow className="hover:bg-transparent">
+              <TableHead className="w-12 text-right">#</TableHead>
               <TableHead className="min-w-[230px]">Clinic</TableHead>
               <TableHead>Account status</TableHead>
               <TableHead>Service type</TableHead>
@@ -133,10 +134,13 @@ export function ClientDirectory({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {filtered.map((client) => {
+            {filtered.map((client, index) => {
               const isPrepaid = serviceKey(client.serviceType) === "Prepaid";
               return (
                 <TableRow key={client.id}>
+                  <TableCell className="text-right tabular text-[12px] text-muted-foreground">
+                    {index + 1}
+                  </TableCell>
                   <TableCell>
                     <p className="text-[13px] font-medium leading-5">{client.name}</p>
                     <p className="text-[11px] text-muted-foreground">{client.accountStatus}</p>
@@ -190,7 +194,7 @@ export function ClientDirectory({
             })}
             {filtered.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={10} className="h-20 text-center text-sm text-muted-foreground">
+                <TableCell colSpan={11} className="h-20 text-center text-sm text-muted-foreground">
                   No accounts match the current filters.
                 </TableCell>
               </TableRow>

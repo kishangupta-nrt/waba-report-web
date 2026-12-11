@@ -243,6 +243,7 @@ function clientTable(clients: ClientAggregate[], months: MonthAggregate[]): stri
   return `<table class="data clients">
     <thead>
       <tr>
+        <th class="num">#</th>
         <th>Clinic / hospital</th>
         <th>Status</th>
         <th>Plan</th>
@@ -256,7 +257,7 @@ function clientTable(clients: ClientAggregate[], months: MonthAggregate[]): stri
     </thead>
     <tbody>
       ${clients
-        .map((client) => {
+        .map((client, index) => {
           const monthRows = client.months
             .map(
               (month) => `<tr>
@@ -271,6 +272,7 @@ function clientTable(clients: ClientAggregate[], months: MonthAggregate[]): stri
             )
             .join("");
           return `<tr class="client-row">
+            <td class="num muted">${index + 1}</td>
             <td>
               <details>
                 <summary><span class="strong">${escapeHtml(client.name)}</span>
@@ -312,6 +314,7 @@ function masterTable(clients: ClientAggregate[], includeContacts: boolean, lastM
   return `<table class="data master">
     <thead>
       <tr>
+        <th class="num">#</th>
         <th>Clinic / hospital</th>
         <th>Account status</th>
         <th>Service type</th>
@@ -324,7 +327,8 @@ function masterTable(clients: ClientAggregate[], includeContacts: boolean, lastM
     <tbody>
       ${clients
         .map(
-          (client) => `<tr>
+          (client, index) => `<tr>
+            <td class="num muted">${index + 1}</td>
             <td class="strong">${escapeHtml(client.name)}</td>
             <td><span class="${statusClass(client.accountStatus)}">${escapeHtml(client.accountStatus)}</span></td>
             <td>${escapeHtml(client.serviceType)}</td>
