@@ -39,8 +39,14 @@ Requires Node.js 22+ (built and tested on Node 24) because persistence uses the 
 - **Per-client usage** – sortable, searchable table with an expandable monthly breakdown.
 - **Client master** – prepaid / postpaid / legacy accounts with status, November bill, balance,
   doctor, POC, contact, email, feedback and notes.
+- **Filters** – account status, plan, month, payment state and free-text search. The current view is
+  kept in the URL, so any filtered view can be shared or bookmarked. Active filters appear as chips
+  with a live "showing X of Y clients · ₹ billed · ₹ pending" summary.
+- **Chart tooltips** – hover (or tap on touch screens) shows every series with ₹ for money and % for
+  collection rate, plus the total.
 - **Shareable HTML report** – "Export HTML" downloads a single self-contained file with inline CSS,
-  SVG charts and printable tables. "Preview report" opens it in a new tab.
+  SVG charts and printable tables, honouring the active filters. "Preview report" opens it in a new
+  tab.
 
 Report months are the **last five complete months** (currently July–November 2026) computed by
 `recentMonths(5)` in `lib/months.ts`.
@@ -102,31 +108,40 @@ Account Status, Service Type, Doctor Name, POC, Contact, Email, Feedback, Notes
 
 Tabs/rows without a month column are treated as the client master.
 
-## Published static report (GitHub Pages)
+## Published dashboard (GitHub Pages)
 
-GitHub Pages cannot run Next.js API routes or a SQLite database, so the public report is a single
-self-contained HTML file generated from the same data:
+GitHub Pages cannot run Next.js API routes or a SQLite database, so the public site is a **static
+export of the dashboard itself** — the same React components, filters, tooltips, sorting and
+drill-downs, with the dataset embedded at build time.
 
 ```bash
-npm run report:build      # sync the Google Sheet, then write docs/index.html
-npm run report:static     # rebuild docs/index.html from the local database only
+npm run report:build      # sync the Google Sheet, rebuild data, export, publish to docs/
+npm run report:static     # same, but from the local database only (no sheet sync)
+npm run report:data       # refresh report-app/data/dataset.json only
+npm run report:preview    # serve docs/ under /waba-report-web/ for a final check
 ```
 
-`docs/index.html` has inline CSS, SVG charts and printable tables, so it works without JavaScript or
-network access once opened. The published copy **omits doctor names, POC names, phone numbers and
-emails**; use **Export HTML** in the local dashboard when an internal copy with contacts is needed.
+`report-app/` is a small nested Next app (`output: "export"`) that imports the shared `components/`
+and `lib/` code. `scripts/build-public-data.ts` writes `report-app/data/dataset.json` from the local
+database **with doctor names, POC names, phone numbers, emails and notes stripped**, so the public
+payload contains no contact details. `scripts/publish-static.mjs` copies the export to `docs/` and
+adds `.nojekyll`.
+
+The site is served from a project sub-path, so assets are prefixed with `/waba-report-web`
+(`basePath` in `report-app/next.config.ts`). Set `NEXT_PUBLIC_BASE_PATH=""` when building for a
+custom domain or a local root-path preview.
 
 To publish:
 
-1. Commit and push `docs/` to the `main` branch.
-2. In GitHub → **Settings → Pages**, set **Source** to *Deploy from a branch*, branch `main`, folder
-   `/docs`.
+1. Run `npm run report:build` and commit the refreshed `report-app/data/dataset.json` and `docs/`.
+2. Push to `main`; `.github/workflows/static.yml` verifies the export, then deploys `docs/` to Pages.
 3. The report is served from `https://<owner>.github.io/<repo>/` — for this repository,
    <https://kishangupta-nrt.github.io/waba-report-web/>.
 
-The workflow in `.github/workflows/static.yml` publishes `docs/` to Pages on every push to `main`.
+The workflow refuses to publish if `docs/index.html` contains an email address, so contact details
+cannot leak through a stale build. Re-run `npm run report:build` and commit whenever the sheet changes.
+Use **Export HTML** in the local dashboard when an internal copy with contacts is needed.
 
-Re-run `npm run report:build` and commit the updated `docs/` whenever the sheet changes.
 
 ## Configuration
 
@@ -160,10 +175,15 @@ lib/
   seed.ts, clients-seed.ts      deterministic sample data + client roster
   report-html.ts                self-contained report renderer
   sheets/                       Google auth, CSV fetch, parsing, matching, apply
+report-app/                      static export of the dashboard (GitHub Pages)
+  app/page.tsx                  embeds report-app/data/dataset.json
+  data/dataset.json             sanitised, build-time snapshot (committed)
 scripts/
-  build-report.ts               sync (optional) + generate docs/index.html
+  build-public-data.ts          DB → PII-free report-app/data/dataset.json
+  publish-static.mjs            copy report-app/out → docs/ (+ .nojekyll)
+  preview-static.mjs            serve docs/ under the Pages sub-path
   db-reset.mjs                  delete the local database
-docs/index.html                 published static report (GitHub Pages)
+docs/                            published static export (GitHub Pages)
 ```
 
 ## Notes

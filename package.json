@@ -9,8 +9,11 @@
     "start": "next start",
     "lint": "next lint",
     "db:reset": "node scripts/db-reset.mjs",
-    "report:build": "tsx scripts/build-report.ts --sync",
-    "report:static": "tsx scripts/build-report.ts"
+    "report:build": "tsx scripts/build-report.ts --sync && tsx scripts/build-public-data.ts && next build report-app && node scripts/publish-static.mjs",
+    "report:static": "tsx scripts/build-public-data.ts && next build report-app && node scripts/publish-static.mjs",
+    "report:data": "tsx scripts/build-public-data.ts",
+    "report:app": "next build report-app",
+    "report:preview": "node scripts/preview-static.mjs"
   },
   "dependencies": {
     "@radix-ui/react-slot": "^1.2.3",

@@ -3,12 +3,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
+  CalendarDays,
   CheckCircle2,
   Download,
   ExternalLink,
   Filter,
   Megaphone,
   MessageSquare,
+  Printer,
   RefreshCw,
   Search,
   Users,
@@ -35,37 +37,138 @@ import {
   TopClientsChart,
   VolumeTrendChart,
 } from "@/components/charts";
-import { aggregate } from "@/lib/aggregate";
+import { aggregate, statusKey } from "@/lib/aggregate";
 import { categoryColors } from "@/lib/colors";
+import { downloadClientsCsv } from "@/lib/export";
 import { money, num, pct, timeAgo } from "@/lib/format";
 import { monthLabel, rangeLabel } from "@/lib/months";
 import { cn } from "@/lib/utils";
-import type { ClientFilters, Dataset } from "@/lib/types";
+import type { ClientFilters, Dataset, PaymentFilter } from "@/lib/types";
 
 type Notice = { tone: "success" | "error"; text: string };
+type DashboardMode = "live" | "static";
 
-export function LiveDashboard({ initialDataset }: { initialDataset: Dataset }) {
+const EMPTY_FILTERS: ClientFilters = {
+  status: "all",
+  service: "all",
+  search: "",
+  month: "all",
+  payment: "all",
+};
+
+function hasActiveFilters(filters: ClientFilters): boolean {
+  return Boolean(
+    (filters.status && filters.status !== "all") ||
+      (filters.service && filters.service !== "all") ||
+      (filters.payment && filters.payment !== "all") ||
+      (filters.month && filters.month !== "all") ||
+      (filters.search ?? "").trim(),
+  );
+}
+
+const PAYMENT_VALUES: PaymentFilter[] = ["all", "pending", "paid", "partial"];
+
+function filtersToParams(filters: ClientFilters): URLSearchParams {
+  const params = new URLSearchParams();
+  if (filters.status && filters.status !== "all") params.set("status", filters.status);
+  if (filters.service && filters.service !== "all") params.set("service", filters.service);
+  if (filters.month && filters.month !== "all") params.set("month", filters.month);
+  if (filters.payment && filters.payment !== "all") params.set("payment", filters.payment);
+  if ((filters.search ?? "").trim()) params.set("q", (filters.search ?? "").trim());
+  return params;
+}
+
+function readFiltersFromUrl(): ClientFilters | null {
+  if (typeof window === "undefined") return null;
+  const params = new URLSearchParams(window.location.search);
+  const payment = params.get("payment") as PaymentFilter | null;
+  const next: ClientFilters = {
+    status: params.get("status") || "all",
+    service: params.get("service") || "all",
+    search: params.get("q") || "",
+    month: params.get("month") || "all",
+    payment: payment && PAYMENT_VALUES.includes(payment) ? payment : "all",
+  };
+  return hasActiveFilters(next) ? next : null;
+}
+
+export function LiveDashboard({
+  initialDataset,
+  mode = "live",
+}: {
+  initialDataset: Dataset;
+  mode?: DashboardMode;
+}) {
+  const isStatic = mode === "static";
   const [dataset, setDataset] = useState<Dataset>(initialDataset);
-  const [filters, setFilters] = useState<ClientFilters>({
-    status: "all",
-    service: "all",
-    search: "",
-  });
+  const [filters, setFilters] = useState<ClientFilters>(EMPTY_FILTERS);
   const [refreshing, setRefreshing] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [importing, setImporting] = useState(false);
-  const [autoRefresh, setAutoRefresh] = useState(true);
+  const [autoRefresh, setAutoRefresh] = useState(!isStatic);
   const [lastFetched, setLastFetched] = useState(initialDataset.generatedAt);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [restored, setRestored] = useState(false);
 
   const aggregates = useMemo(() => aggregate(dataset, filters), [dataset, filters]);
   const { totals, months } = aggregates;
   const lastMonth = months[months.length - 1];
-  const filtered = Boolean(
-    (filters.status && filters.status !== "all") ||
-      (filters.service && filters.service !== "all") ||
-      (filters.search ?? "").trim(),
-  );
+  const filtered = hasActiveFilters(filters);
+
+  const statusOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const client of dataset.clients) {
+      const key = statusKey(client.accountStatus);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return Array.from(counts.entries()).sort(
+      (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
+    );
+  }, [dataset.clients]);
+
+  const monthOptions = useMemo(() => [...dataset.months].sort(), [dataset.months]);
+
+  const activeChips = useMemo(() => {
+    const chips: Array<{ key: keyof ClientFilters; label: string }> = [];
+    if (filters.status && filters.status !== "all") {
+      chips.push({ key: "status", label: `Status: ${filters.status}` });
+    }
+    if (filters.service && filters.service !== "all") {
+      chips.push({ key: "service", label: `Plan: ${filters.service}` });
+    }
+    if (filters.month && filters.month !== "all") {
+      chips.push({ key: "month", label: monthLabel(filters.month) });
+    }
+    if (filters.payment && filters.payment !== "all") {
+      const labels: Record<Exclude<PaymentFilter, "all">, string> = {
+        pending: "Payment: pending",
+        paid: "Payment: fully paid",
+        partial: "Payment: partly paid",
+      };
+      chips.push({ key: "payment", label: labels[filters.payment] });
+    }
+    if ((filters.search ?? "").trim()) {
+      chips.push({ key: "search", label: `Search: ${filters.search}` });
+    }
+    return chips;
+  }, [filters]);
+
+  // Restore a shared filtered view from the URL (query params only).
+  useEffect(() => {
+    const next = readFiltersFromUrl();
+    if (next) setFilters(next);
+    setRestored(true);
+  }, []);
+
+  // Keep the address bar in sync so stakeholders can copy the current view.
+  useEffect(() => {
+    if (typeof window === "undefined" || !restored) return;
+    const qs = filtersToParams(filters).toString();
+    const url = `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`;
+    if (`${window.location.pathname}${window.location.search}${window.location.hash}` !== url) {
+      window.history.replaceState(null, "", url);
+    }
+  }, [filters, restored]);
 
   useEffect(() => {
     if (!notice) return;
@@ -94,12 +197,12 @@ export function LiveDashboard({ initialDataset }: { initialDataset: Dataset }) {
   }, []);
 
   useEffect(() => {
-    if (!autoRefresh) return;
+    if (!autoRefresh || isStatic) return;
     const timer = setInterval(() => {
       if (document.visibilityState === "visible") void load(true);
     }, 30000);
     return () => clearInterval(timer);
-  }, [autoRefresh, load]);
+  }, [autoRefresh, isStatic, load]);
 
   async function handleSync() {
     setSyncing(true);
@@ -170,15 +273,24 @@ export function LiveDashboard({ initialDataset }: { initialDataset: Dataset }) {
     }
   }
 
-  const statusOptions = [
-    "all",
-    "Active",
-    "Inactive",
-    "Karix / legacy",
-    "Restricted",
-    "Payment follow-up",
-    "Unknown",
-  ];
+  function clearFilter(key: keyof ClientFilters) {
+    setFilters((prev) => ({ ...prev, [key]: key === "search" ? "" : "all" }));
+  }
+
+  const snapshotDate = new Date(dataset.generatedAt).toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+
+  const singleMonth = filters.month && filters.month !== "all" ? filters.month : null;
+  const periodKey = singleMonth
+    ? singleMonth
+    : `${dataset.months[0]}-to-${dataset.months.at(-1)}`;
+  const periodLabel = singleMonth ? monthLabel(singleMonth) : rangeLabel(dataset.months);
+  const filterQuery = filtersToParams(filters).toString();
+  const reportHref = filterQuery ? `/api/report/html?${filterQuery}` : "/api/report/html";
+  const reportDownloadHref = `${reportHref}${filterQuery ? "&" : "?"}download=1`;
 
   return (
     <div className="min-h-screen">
@@ -195,31 +307,49 @@ export function LiveDashboard({ initialDataset }: { initialDataset: Dataset }) {
           </div>
 
           <div className="ml-auto flex items-center gap-2">
-            <span className="hidden items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-700 md:inline-flex dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-300">
-              <span className="relative flex size-1.5">
-                <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-500 opacity-70" />
-                <span className="relative inline-flex size-1.5 rounded-full bg-emerald-500" />
+            {isStatic ? (
+              <span className="hidden items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-medium text-sky-700 md:inline-flex dark:border-sky-900 dark:bg-sky-950/60 dark:text-sky-300">
+                <CalendarDays className="size-3" />
+                Snapshot
+                <span className="text-sky-600/70 dark:text-sky-400/70">· {snapshotDate}</span>
               </span>
-              Live
-              <span className="text-emerald-600/70 dark:text-emerald-400/70" suppressHydrationWarning>
-                · {timeAgo(lastFetched)}
+            ) : (
+              <span className="hidden items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-700 md:inline-flex dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-300">
+                <span className="relative flex size-1.5">
+                  <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-500 opacity-70" />
+                  <span className="relative inline-flex size-1.5 rounded-full bg-emerald-500" />
+                </span>
+                Live
+                <span className="text-emerald-600/70 dark:text-emerald-400/70" suppressHydrationWarning>
+                  · {timeAgo(lastFetched)}
+                </span>
               </span>
-            </span>
-            <Button variant="outline" size="sm" onClick={() => load()} disabled={refreshing}>
-              <RefreshCw className={cn(refreshing && "animate-spin")} />
-              <span className="hidden sm:inline">Refresh</span>
-            </Button>
-            <Button variant="outline" size="sm" asChild className="hidden lg:inline-flex">
-              <a href="/api/report/html" target="_blank" rel="noreferrer">
-                <ExternalLink /> Preview report
-              </a>
-            </Button>
-            <Button size="sm" asChild>
-              <a href="/api/report/html?download=1">
-                <Download />
-                <span className="hidden sm:inline">Export HTML</span>
-              </a>
-            </Button>
+            )}
+
+            {isStatic ? (
+              <Button variant="outline" size="sm" onClick={() => window.print()}>
+                <Printer />
+                <span className="hidden sm:inline">Print / PDF</span>
+              </Button>
+            ) : (
+              <>
+                <Button variant="outline" size="sm" onClick={() => load()} disabled={refreshing}>
+                  <RefreshCw className={cn(refreshing && "animate-spin")} />
+                  <span className="hidden sm:inline">Refresh</span>
+                </Button>
+                <Button variant="outline" size="sm" asChild className="hidden lg:inline-flex">
+                  <a href={reportHref} target="_blank" rel="noreferrer">
+                    <ExternalLink /> Preview report
+                  </a>
+                </Button>
+                <Button size="sm" asChild>
+                  <a href={reportDownloadHref}>
+                    <Download />
+                    <span className="hidden sm:inline">Export HTML</span>
+                  </a>
+                </Button>
+              </>
+            )}
             <ThemeToggle />
           </div>
         </div>
@@ -244,7 +374,9 @@ export function LiveDashboard({ initialDataset }: { initialDataset: Dataset }) {
             <dl className="grid grid-cols-3 gap-4 text-xs sm:gap-8">
               <div>
                 <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">Period</dt>
-                <dd className="mt-1 font-medium">{rangeLabel(dataset.months)}</dd>
+                <dd className="mt-1 font-medium">
+                  {filters.month && filters.month !== "all" ? monthLabel(filters.month) : rangeLabel(dataset.months)}
+                </dd>
               </div>
               <div>
                 <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">Accounts</dt>
@@ -266,74 +398,134 @@ export function LiveDashboard({ initialDataset }: { initialDataset: Dataset }) {
         </section>
 
         <Card className="mb-6 p-3 no-print">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={filters.search ?? ""}
-                onChange={(event) =>
-                  setFilters((prev) => ({ ...prev, search: event.target.value }))
-                }
-                placeholder="Search clinic, doctor, POC, email…"
-                className="pl-9"
-                aria-label="Search clients"
-              />
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={filters.search ?? ""}
+                  onChange={(event) =>
+                    setFilters((prev) => ({ ...prev, search: event.target.value }))
+                  }
+                  placeholder="Search clinic, doctor, POC, email…"
+                  className="pl-9"
+                  aria-label="Search clients"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+                <Select
+                  value={filters.status ?? "all"}
+                  onChange={(event) => setFilters((prev) => ({ ...prev, status: event.target.value }))}
+                  aria-label="Filter by account status"
+                  className="sm:w-44"
+                >
+                  <option value="all">All account statuses</option>
+                  {statusOptions.map(([status, count]) => (
+                    <option key={status} value={status}>
+                      {status} ({count})
+                    </option>
+                  ))}
+                </Select>
+                <Select
+                  value={filters.service ?? "all"}
+                  onChange={(event) => setFilters((prev) => ({ ...prev, service: event.target.value }))}
+                  aria-label="Filter by service type"
+                  className="sm:w-36"
+                >
+                  <option value="all">All plans</option>
+                  <option value="Prepaid">Prepaid</option>
+                  <option value="Postpaid">Postpaid</option>
+                  <option value="Other">Other</option>
+                </Select>
+                <Select
+                  value={filters.month ?? "all"}
+                  onChange={(event) => setFilters((prev) => ({ ...prev, month: event.target.value }))}
+                  aria-label="Filter by month"
+                  className="sm:w-36"
+                >
+                  <option value="all">All months</option>
+                  {monthOptions.map((month) => (
+                    <option key={month} value={month}>
+                      {monthLabel(month)}
+                    </option>
+                  ))}
+                </Select>
+                <Select
+                  value={filters.payment ?? "all"}
+                  onChange={(event) => setFilters((prev) => ({ ...prev, payment: event.target.value as PaymentFilter }))}
+                  aria-label="Filter by payment state"
+                  className="sm:w-40"
+                >
+                  <option value="all">Any payment state</option>
+                  <option value="pending">Pending</option>
+                  <option value="partial">Partly paid</option>
+                  <option value="paid">Fully paid</option>
+                </Select>
+                {!isStatic ? (
+                  <div className="col-span-2 flex items-center justify-end gap-2 sm:col-span-1 lg:justify-start">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={autoRefresh}
+                      aria-label="Toggle automatic refresh"
+                      onClick={() => setAutoRefresh((value) => !value)}
+                      className={cn(
+                        "relative h-5 w-9 shrink-0 rounded-full transition-colors",
+                        autoRefresh ? "bg-primary" : "bg-muted",
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "absolute top-0.5 size-4 rounded-full bg-white shadow transition-all",
+                          autoRefresh ? "left-[18px]" : "left-0.5",
+                        )}
+                      />
+                    </button>
+                    <span className="whitespace-nowrap text-[11px] text-muted-foreground">
+                      Auto-refresh 30s
+                    </span>
+                  </div>
+                ) : null}
+              </div>
             </div>
-            <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
-              <Select
-                value={filters.status ?? "all"}
-                onChange={(event) => setFilters((prev) => ({ ...prev, status: event.target.value }))}
-                aria-label="Filter by account status"
-                className="sm:w-44"
-              >
-                {statusOptions.map((status) => (
-                  <option key={status} value={status}>
-                    {status === "all" ? "All account statuses" : status}
-                  </option>
+
+            <div className="flex flex-wrap items-center gap-2 border-t border-border/70 pt-3">
+              <p className="text-xs text-muted-foreground">
+                Showing{" "}
+                <span className="font-medium text-foreground">{num(totals.clients)}</span> of{" "}
+                <span className="font-medium text-foreground">{num(dataset.clients.length)}</span>{" "}
+                clients · {money(totals.billed)} billed ·{" "}
+                <span className={cn(totals.pending > 0 && "text-rose-600 dark:text-rose-400")}>
+                  {money(totals.pending)}
+                </span>{" "}
+                pending
+              </p>
+              <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                {activeChips.map((chip) => (
+                  <button
+                    key={chip.key}
+                    type="button"
+                    onClick={() => clearFilter(chip.key)}
+                    className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2.5 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
+                  >
+                    {chip.label}
+                    <X className="size-3 text-muted-foreground" />
+                  </button>
                 ))}
-              </Select>
-              <Select
-                value={filters.service ?? "all"}
-                onChange={(event) => setFilters((prev) => ({ ...prev, service: event.target.value }))}
-                aria-label="Filter by service type"
-                className="sm:w-36"
-              >
-                <option value="all">All plans</option>
-                <option value="Prepaid">Prepaid</option>
-                <option value="Postpaid">Postpaid</option>
-                <option value="Other">Other</option>
-              </Select>
-              {filtered ? (
+                {filtered ? (
+                  <Button variant="ghost" size="sm" onClick={() => setFilters(EMPTY_FILTERS)}>
+                    <X /> Reset all
+                  </Button>
+                ) : null}
                 <Button
-                  variant="ghost"
+                  variant="outline"
                   size="sm"
-                  onClick={() => setFilters({ status: "all", service: "all", search: "" })}
+                  onClick={() => downloadClientsCsv(aggregates.clients, periodKey, periodLabel)}
+                  disabled={aggregates.clients.length === 0}
+                  title="Download the current filtered client view as CSV"
                 >
-                  <X /> Clear
+                  <Download /> CSV
                 </Button>
-              ) : null}
-              <div className="flex items-center justify-end gap-2 lg:justify-start">
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={autoRefresh}
-                  aria-label="Toggle automatic refresh"
-                  onClick={() => setAutoRefresh((value) => !value)}
-                  className={cn(
-                    "relative h-5 w-9 shrink-0 rounded-full transition-colors",
-                    autoRefresh ? "bg-primary" : "bg-muted",
-                  )}
-                >
-                  <span
-                    className={cn(
-                      "absolute top-0.5 size-4 rounded-full bg-white shadow transition-all",
-                      autoRefresh ? "left-[18px]" : "left-0.5",
-                    )}
-                  />
-                </button>
-                <span className="whitespace-nowrap text-[11px] text-muted-foreground">
-                  Auto-refresh 30s
-                </span>
               </div>
             </div>
           </div>
@@ -503,7 +695,11 @@ export function LiveDashboard({ initialDataset }: { initialDataset: Dataset }) {
           <Card>
             <CardHeader>
               <CardTitle>Top clients by volume</CardTitle>
-              <CardDescription>Five-month message volume, stacked by category</CardDescription>
+              <CardDescription>
+                {filters.month && filters.month !== "all"
+                  ? `${monthLabel(filters.month)} message volume, stacked by category`
+                  : "Five-month message volume, stacked by category"}
+              </CardDescription>
             </CardHeader>
             <CardContent>
               <TopClientsChart clients={aggregates.topClients} />
@@ -526,8 +722,11 @@ export function LiveDashboard({ initialDataset }: { initialDataset: Dataset }) {
             <div>
               <CardTitle>Per-client usage</CardTitle>
               <CardDescription>
-                Total messages, marketing vs utility split and billing from {rangeLabel(dataset.months)}.
-                Click a row for the monthly breakdown.
+                Total messages, marketing vs utility split and billing from{" "}
+                {filters.month && filters.month !== "all"
+                  ? monthLabel(filters.month)
+                  : rangeLabel(dataset.months)}
+                . Click a row for the monthly breakdown.
               </CardDescription>
             </div>
             <Badge variant="secondary" className="shrink-0">
@@ -535,7 +734,7 @@ export function LiveDashboard({ initialDataset }: { initialDataset: Dataset }) {
             </Badge>
           </CardHeader>
           <CardContent className="px-5">
-            <ClientUsageTable clients={aggregates.clients} />
+            <ClientUsageTable clients={aggregates.clients} showContacts={!isStatic} />
           </CardContent>
         </Card>
 
@@ -556,22 +755,27 @@ export function LiveDashboard({ initialDataset }: { initialDataset: Dataset }) {
             <ClientDirectory
               clients={aggregates.clients}
               lastMonthLabel={lastMonth ? monthLabel(lastMonth.month) : "—"}
+              showContacts={!isStatic}
+              planLocked={Boolean(filters.service && filters.service !== "all")}
             />
           </CardContent>
         </Card>
 
-        <SyncPanel
-          dataset={dataset}
-          syncing={syncing}
-          importing={importing}
-          onSync={handleSync}
-          onImport={handleImport}
-          onReset={handleReset}
-        />
+        {isStatic ? null : (
+          <SyncPanel
+            dataset={dataset}
+            syncing={syncing}
+            importing={importing}
+            onSync={handleSync}
+            onImport={handleImport}
+            onReset={handleReset}
+          />
+        )}
 
         <footer className="mt-8 flex flex-col items-start justify-between gap-2 border-t border-border pt-5 text-[11px] text-muted-foreground sm:flex-row sm:items-center">
           <p>
-            NRT Doctors WABA billing dashboard · local SQLite ·{" "}
+            NRT Doctors WABA billing dashboard ·{" "}
+            {isStatic ? "static snapshot" : "local SQLite"} ·{" "}
             {dataset.source === "seed" ? "sample data" : "synced data"} · generated{" "}
             <span suppressHydrationWarning>{new Date(dataset.generatedAt).toLocaleString("en-IN")}</span>
           </p>

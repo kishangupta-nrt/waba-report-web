@@ -147,8 +147,13 @@ export interface DashboardAggregates {
   topClients: ClientAggregate[];
 }
 
+export type PaymentFilter = "all" | "pending" | "paid" | "partial";
+
 export interface ClientFilters {
   status?: string;
   service?: string;
   search?: string;
+  /** "all" or a YYYY-MM month key. */
+  month?: string;
+  payment?: PaymentFilter;
 }

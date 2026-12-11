@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import {
   Bar,
   BarChart,
@@ -19,13 +20,42 @@ import { compactNum, money, num, pct } from "@/lib/format";
 import type { ClientAggregate, MonthAggregate, StatusMixEntry } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-function ChartTooltip({ active, payload, label, currency }: any) {
+const MONEY_KEYS = new Set(["billed", "paid", "pending"]);
+const PERCENT_KEYS = new Set(["collectionPct"]);
+
+/** Recharts needs the click trigger for tooltips on touch devices. */
+function useTouchTooltip() {
+  const [touch, setTouch] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia("(hover: none), (pointer: coarse)");
+    const update = () => setTouch(query.matches);
+    update();
+    query.addEventListener?.("change", update);
+    return () => query.removeEventListener?.("change", update);
+  }, []);
+  return touch;
+}
+
+function formatValue(dataKey: string | undefined, value: number): string {
+  if (dataKey && PERCENT_KEYS.has(dataKey)) return pct(value);
+  if (dataKey && MONEY_KEYS.has(dataKey)) return money(value);
+  return num(value);
+}
+
+function ChartTooltip({ active, payload, label }: any) {
   if (!active || !payload?.length) return null;
+
+  const rows = payload.filter((entry: any) => entry.value != null);
+  const plainRows = rows.filter((entry: any) => !PERCENT_KEYS.has(entry.dataKey));
+  const showTotal = plainRows.length > 1;
+  const totalIsMoney = plainRows.some((entry: any) => MONEY_KEYS.has(entry.dataKey));
+  const total = plainRows.reduce((sum: number, entry: any) => sum + (Number(entry.value) || 0), 0);
+
   return (
-    <div className="rounded-lg border border-border bg-popover/95 px-3 py-2 text-xs shadow-lg backdrop-blur">
+    <div className="min-w-[150px] rounded-lg border border-border bg-popover/95 px-3 py-2 text-xs shadow-lg backdrop-blur">
       {label ? <div className="mb-1.5 font-semibold text-foreground">{label}</div> : null}
       <div className="space-y-1">
-        {payload.map((entry: any) => (
+        {rows.map((entry: any) => (
           <div key={entry.dataKey ?? entry.name} className="flex items-center justify-between gap-4">
             <span className="flex items-center gap-1.5 text-muted-foreground">
               <span
@@ -35,10 +65,18 @@ function ChartTooltip({ active, payload, label, currency }: any) {
               {entry.name}
             </span>
             <span className="tabular font-medium text-foreground">
-              {currency ? money(entry.value) : num(entry.value)}
+              {formatValue(entry.dataKey, Number(entry.value))}
             </span>
           </div>
         ))}
+        {showTotal ? (
+          <div className="mt-1 flex items-center justify-between gap-4 border-t border-border/70 pt-1">
+            <span className="text-muted-foreground">Total</span>
+            <span className="tabular font-semibold text-foreground">
+              {totalIsMoney ? money(total) : num(total)}
+            </span>
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -67,6 +105,7 @@ export function ChartLegend({
 const axisTick = { fontSize: 11, fill: "var(--muted-foreground)" } as const;
 
 export function VolumeTrendChart({ months }: { months: MonthAggregate[] }) {
+  const isTouch = useTouchTooltip();
   return (
     <div className="h-[290px] w-full">
       <ResponsiveContainer width="100%" height="100%">
@@ -80,7 +119,11 @@ export function VolumeTrendChart({ months }: { months: MonthAggregate[] }) {
             width={46}
             tickFormatter={(value: number) => compactNum(value)}
           />
-          <Tooltip content={<ChartTooltip />} cursor={{ fill: "var(--muted)", opacity: 0.5 }} />
+          <Tooltip
+            content={<ChartTooltip />}
+            trigger={isTouch ? "click" : "hover"}
+            cursor={{ fill: "var(--muted)", opacity: 0.5 }}
+          />
           <Bar dataKey="marketing" name="Marketing" stackId="volume" fill={categoryColors.marketing} />
           <Bar dataKey="utility" name="Utility" stackId="volume" fill={categoryColors.utility} />
           <Bar
@@ -103,6 +146,7 @@ export function VolumeTrendChart({ months }: { months: MonthAggregate[] }) {
 }
 
 export function RevenueChart({ months }: { months: MonthAggregate[] }) {
+  const isTouch = useTouchTooltip();
   return (
     <div className="h-[290px] w-full">
       <ResponsiveContainer width="100%" height="100%">
@@ -127,7 +171,11 @@ export function RevenueChart({ months }: { months: MonthAggregate[] }) {
             width={38}
             tickFormatter={(value: number) => `${value}%`}
           />
-          <Tooltip content={<ChartTooltip />} cursor={{ fill: "var(--muted)", opacity: 0.5 }} />
+          <Tooltip
+            content={<ChartTooltip />}
+            trigger={isTouch ? "click" : "hover"}
+            cursor={{ fill: "var(--muted)", opacity: 0.5 }}
+          />
           <Bar
             yAxisId="money"
             dataKey="paid"
@@ -161,6 +209,7 @@ export function RevenueChart({ months }: { months: MonthAggregate[] }) {
 }
 
 export function TopClientsChart({ clients }: { clients: ClientAggregate[] }) {
+  const isTouch = useTouchTooltip();
   const data = clients.slice(0, 8).map((client) => ({
     name: client.name.length > 26 ? `${client.name.slice(0, 25)}…` : client.name,
     marketing: client.totals.marketing,
@@ -189,7 +238,11 @@ export function TopClientsChart({ clients }: { clients: ClientAggregate[] }) {
             axisLine={false}
             tick={{ fontSize: 11, fill: "var(--foreground)" }}
           />
-          <Tooltip content={<ChartTooltip />} cursor={{ fill: "var(--muted)", opacity: 0.5 }} />
+          <Tooltip
+            content={<ChartTooltip />}
+            trigger={isTouch ? "click" : "hover"}
+            cursor={{ fill: "var(--muted)", opacity: 0.5 }}
+          />
           <Bar dataKey="marketing" name="Marketing" stackId="top" fill={categoryColors.marketing} />
           <Bar dataKey="utility" name="Utility" stackId="top" fill={categoryColors.utility} />
           <Bar
@@ -214,6 +267,7 @@ export function StatusDonut({
   total: number;
   centerLabel: string;
 }) {
+  const isTouch = useTouchTooltip();
   return (
     <div className="flex flex-col items-center gap-4 sm:flex-row xl:flex-col">
       <div className="relative h-[168px] w-[168px] shrink-0">
@@ -232,7 +286,7 @@ export function StatusDonut({
                 <Cell key={entry.key} fill={entry.color} />
               ))}
             </Pie>
-            <Tooltip content={<ChartTooltip />} />
+            <Tooltip content={<ChartTooltip />} trigger={isTouch ? "click" : "hover"} />
           </PieChart>
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">

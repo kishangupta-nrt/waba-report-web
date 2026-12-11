@@ -22,9 +22,13 @@ type Tab = "All" | "Prepaid" | "Postpaid" | "Legacy";
 export function ClientDirectory({
   clients,
   lastMonthLabel,
+  showContacts = true,
+  planLocked = false,
 }: {
   clients: ClientAggregate[];
   lastMonthLabel: string;
+  showContacts?: boolean;
+  planLocked?: boolean;
 }) {
   const [tab, setTab] = useState<Tab>("All");
 
@@ -43,7 +47,7 @@ export function ClientDirectory({
   );
 
   const filtered = useMemo(() => {
-    if (tab === "All") return clients;
+    if (planLocked || tab === "All") return clients;
     if (tab === "Prepaid") return clients.filter((c) => serviceKey(c.serviceType) === "Prepaid");
     if (tab === "Postpaid") return clients.filter((c) => serviceKey(c.serviceType) === "Postpaid");
     return clients.filter(
@@ -51,7 +55,7 @@ export function ClientDirectory({
         serviceKey(c.serviceType) === "Other" ||
         statusKey(c.accountStatus) === "Karix / legacy",
     );
-  }, [clients, tab]);
+  }, [clients, tab, planLocked]);
 
   const prepaidWallet = clients
     .filter((c) => serviceKey(c.serviceType) === "Prepaid")
@@ -92,27 +96,31 @@ export function ClientDirectory({
       </div>
 
       <div className="flex flex-wrap items-center gap-2 px-5 pb-4">
-        {(["All", "Prepaid", "Postpaid", "Legacy"] as Tab[]).map((item) => (
-          <Button
-            key={item}
-            size="sm"
-            variant={tab === item ? "default" : "outline"}
-            onClick={() => setTab(item)}
-            className="rounded-full"
-          >
-            {item}
-            <span
-              className={cn(
-                "rounded-full px-1.5 py-0.5 text-[10px] tabular",
-                tab === item ? "bg-primary-foreground/20" : "bg-muted text-muted-foreground",
-              )}
-            >
-              {counts[item]}
-            </span>
-          </Button>
-        ))}
-        <span className="ml-auto text-[11px] text-muted-foreground">
-          Balance = prepaid wallet credit / postpaid outstanding
+        {!planLocked
+          ? (["All", "Prepaid", "Postpaid", "Legacy"] as Tab[]).map((item) => (
+              <Button
+                key={item}
+                size="sm"
+                variant={tab === item ? "default" : "outline"}
+                onClick={() => setTab(item)}
+                className="rounded-full"
+              >
+                {item}
+                <span
+                  className={cn(
+                    "rounded-full px-1.5 py-0.5 text-[10px] tabular",
+                    tab === item ? "bg-primary-foreground/20" : "bg-muted text-muted-foreground",
+                  )}
+                >
+                  {counts[item]}
+                </span>
+              </Button>
+            ))
+          : null}
+        <span className={cn("text-[11px] text-muted-foreground", !planLocked && "ml-auto")}>
+          {planLocked
+            ? "Showing the plan selected in the filters above."
+            : "Balance = prepaid wallet credit / postpaid outstanding"}
         </span>
       </div>
 
@@ -126,11 +134,15 @@ export function ClientDirectory({
               <TableHead>Service type</TableHead>
               <TableHead className="text-right">Nov bill</TableHead>
               <TableHead className="text-right">Balance</TableHead>
-              <TableHead>Doctor / client</TableHead>
-              <TableHead>POC</TableHead>
-              <TableHead>Contact</TableHead>
-              <TableHead className="min-w-[200px]">Email</TableHead>
-              <TableHead className="min-w-[160px]">Notes</TableHead>
+              {showContacts ? (
+                <>
+                  <TableHead>Doctor / client</TableHead>
+                  <TableHead>POC</TableHead>
+                  <TableHead>Contact</TableHead>
+                  <TableHead className="min-w-[200px]">Email</TableHead>
+                  <TableHead className="min-w-[160px]">Notes</TableHead>
+                </>
+              ) : null}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -169,32 +181,36 @@ export function ClientDirectory({
                   >
                     {money(client.currentBalance)}
                   </TableCell>
-                  <TableCell className="text-[12px] text-muted-foreground">
-                    {client.doctorName || "—"}
-                  </TableCell>
-                  <TableCell className="text-[12px] text-muted-foreground">{client.poc || "—"}</TableCell>
-                  <TableCell className="text-[12px] tabular">{client.contact || "—"}</TableCell>
-                  <TableCell className="text-[12px]">
-                    {client.email ? (
-                      <a
-                        href={`mailto:${client.email}`}
-                        className="text-primary hover:underline"
-                      >
-                        {client.email}
-                      </a>
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-[11px] text-muted-foreground">
-                    {client.notes || client.feedback || "—"}
-                  </TableCell>
+                  {showContacts ? (
+                    <>
+                      <TableCell className="text-[12px] text-muted-foreground">
+                        {client.doctorName || "—"}
+                      </TableCell>
+                      <TableCell className="text-[12px] text-muted-foreground">{client.poc || "—"}</TableCell>
+                      <TableCell className="text-[12px] tabular">{client.contact || "—"}</TableCell>
+                      <TableCell className="text-[12px]">
+                        {client.email ? (
+                          <a
+                            href={`mailto:${client.email}`}
+                            className="text-primary hover:underline"
+                          >
+                            {client.email}
+                          </a>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-[11px] text-muted-foreground">
+                        {client.notes || client.feedback || "—"}
+                      </TableCell>
+                    </>
+                  ) : null}
                 </TableRow>
               );
             })}
             {filtered.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={11} className="h-20 text-center text-sm text-muted-foreground">
+                <TableCell colSpan={showContacts ? 11 : 6} className="h-20 text-center text-sm text-muted-foreground">
                   No accounts match the current filters.
                 </TableCell>
               </TableRow>

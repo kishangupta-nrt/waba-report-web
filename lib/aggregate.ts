@@ -48,12 +48,17 @@ export function aggregate(
   dataset: Dataset,
   filters: ClientFilters = {},
 ): DashboardAggregates {
-  const months = [...dataset.months];
+  const allMonths = [...dataset.months].sort();
+  const monthFilter = filters.month && filters.month !== "all" ? filters.month : null;
+  const months =
+    monthFilter && allMonths.includes(monthFilter) ? [monthFilter] : allMonths;
   const settings: DashboardSettings = dataset.settings;
 
   const search = (filters.search ?? "").trim().toLowerCase();
   const wantedStatus = filters.status && filters.status !== "all" ? filters.status : null;
   const wantedService = filters.service && filters.service !== "all" ? filters.service : null;
+  const wantedPayment =
+    filters.payment && filters.payment !== "all" ? filters.payment : null;
 
   const usageByClient = new Map<number, Map<string, UsageRecord>>();
   for (const record of dataset.usage) {
@@ -126,17 +131,26 @@ export function aggregate(
       totals.paid += paid;
       totals.pending += pending;
       if (total > 0) monthsActive += 1;
+    }
 
-      if (!monthTotals.has(month)) monthTotals.set(month, emptyTotals());
-      const agg = monthTotals.get(month)!;
-      agg.marketing += marketing;
-      agg.utility += utility;
-      agg.authentication += authentication;
-      agg.service += service;
-      agg.total += total;
-      agg.billed += billed;
-      agg.paid += paid;
-      agg.pending += pending;
+    const matchesPayment =
+      !wantedPayment ||
+      (wantedPayment === "pending" && totals.pending > 0) ||
+      (wantedPayment === "paid" && totals.billed > 0 && totals.pending <= 0) ||
+      (wantedPayment === "partial" && totals.paid > 0 && totals.pending > 0);
+    if (!matchesPayment) continue;
+
+    for (const month of clientMonths) {
+      if (!monthTotals.has(month.month)) monthTotals.set(month.month, emptyTotals());
+      const agg = monthTotals.get(month.month)!;
+      agg.marketing += month.marketing;
+      agg.utility += month.utility;
+      agg.authentication += month.authentication;
+      agg.service += month.service;
+      agg.total += month.total;
+      agg.billed += month.billed;
+      agg.paid += month.paid;
+      agg.pending += month.pending;
     }
 
     clientAggregates.push({ ...client, totals, months: clientMonths, monthsActive });

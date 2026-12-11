@@ -59,15 +59,25 @@ function SortButton({
   );
 }
 
-export function ClientUsageTable({ clients }: { clients: ClientAggregate[] }) {
+export function ClientUsageTable({
+  clients,
+  showContacts = true,
+}: {
+  clients: ClientAggregate[];
+  showContacts?: boolean;
+}) {
   const [sortKey, setSortKey] = useState<SortKey>("total");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState(0);
   const [expanded, setExpanded] = useState<number | null>(null);
 
+  const clientKey = clients.length
+    ? `${clients.length}:${clients[0]?.id}:${clients[clients.length - 1]?.id}`
+    : "0";
+
   useEffect(() => {
     setPage(0);
-  }, [clients.length, sortKey, sortDir]);
+  }, [clientKey, sortKey, sortDir]);
 
   const sorted = useMemo(() => {
     const copy = [...clients];
@@ -199,6 +209,7 @@ export function ClientUsageTable({ clients }: { clients: ClientAggregate[] }) {
                 client={client}
                 isOpen={isOpen}
                 maxVolume={maxVolume}
+                showContacts={showContacts}
                 onToggle={() => setExpanded(isOpen ? null : client.id)}
               />
             );
@@ -264,12 +275,14 @@ function ClientRow({
   client,
   isOpen,
   maxVolume,
+  showContacts,
   onToggle,
 }: {
   serial: number;
   client: ClientAggregate;
   isOpen: boolean;
   maxVolume: number;
+  showContacts: boolean;
   onToggle: () => void;
 }) {
   const shareOfMax = (client.totals.total / maxVolume) * 100;
@@ -296,9 +309,11 @@ function ClientRow({
             </span>
             <div className="min-w-0">
               <p className="truncate text-[13px] font-medium leading-5">{client.name}</p>
-              <p className="truncate text-[11px] text-muted-foreground">
-                {client.doctorName || client.poc || "—"}
-              </p>
+              {client.doctorName || client.poc ? (
+                <p className="truncate text-[11px] text-muted-foreground">
+                  {client.doctorName || client.poc}
+                </p>
+              ) : null}
             </div>
           </div>
         </TableCell>
@@ -399,36 +414,40 @@ function ClientRow({
                     0,
                   )}</Badge>
                 </div>
-                <div className="space-y-1.5 text-muted-foreground">
-                  {client.doctorName ? (
-                    <p className="flex items-center gap-2">
-                      <Stethoscope className="size-3.5" /> {client.doctorName}
-                    </p>
-                  ) : null}
-                  {client.poc ? (
-                    <p className="flex items-center gap-2">
-                      <UserRound className="size-3.5" /> {client.poc}
-                    </p>
-                  ) : null}
-                  {client.contact ? (
-                    <p className="flex items-center gap-2">
-                      <Phone className="size-3.5" /> {client.contact}
-                    </p>
-                  ) : null}
-                  {client.email ? (
-                    <a
-                      href={`mailto:${client.email}`}
-                      onClick={(event) => event.stopPropagation()}
-                      className="flex items-center gap-2 hover:text-foreground"
-                    >
-                      <Mail className="size-3.5" /> {client.email}
-                    </a>
-                  ) : null}
-                </div>
-                {client.notes || client.feedback ? (
-                  <p className="rounded-lg border border-border bg-card px-3 py-2 text-[11px] text-muted-foreground">
-                    {client.feedback || client.notes}
-                  </p>
+                {showContacts ? (
+                  <>
+                    <div className="space-y-1.5 text-muted-foreground">
+                      {client.doctorName ? (
+                        <p className="flex items-center gap-2">
+                          <Stethoscope className="size-3.5" /> {client.doctorName}
+                        </p>
+                      ) : null}
+                      {client.poc ? (
+                        <p className="flex items-center gap-2">
+                          <UserRound className="size-3.5" /> {client.poc}
+                        </p>
+                      ) : null}
+                      {client.contact ? (
+                        <p className="flex items-center gap-2">
+                          <Phone className="size-3.5" /> {client.contact}
+                        </p>
+                      ) : null}
+                      {client.email ? (
+                        <a
+                          href={`mailto:${client.email}`}
+                          onClick={(event) => event.stopPropagation()}
+                          className="flex items-center gap-2 hover:text-foreground"
+                        >
+                          <Mail className="size-3.5" /> {client.email}
+                        </a>
+                      ) : null}
+                    </div>
+                    {client.notes || client.feedback ? (
+                      <p className="rounded-lg border border-border bg-card px-3 py-2 text-[11px] text-muted-foreground">
+                        {client.feedback || client.notes}
+                      </p>
+                    ) : null}
+                  </>
                 ) : null}
               </div>
             </div>
