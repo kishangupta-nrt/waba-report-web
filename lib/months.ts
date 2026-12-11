@@ -100,3 +100,29 @@ export function parseMonth(input: unknown): string | null {
   }
   return null;
 }
+
+const LOOSE_MONTH =
+  /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b[\s'’._/-]*((?:19|20)\d{2}|\d{2})?/i;
+
+/**
+ * Like `parseMonth`, but also finds a month name anywhere in the string.
+ * Handles sheet labels such as "Billing Till 30 November 2026" and
+ * "Till 18 July 2026".
+ */
+export function parseMonthLoose(input: unknown): string | null {
+  const direct = parseMonth(input);
+  if (direct) return direct;
+  const raw = String(input ?? "");
+  if (!raw.trim()) return null;
+  const match = raw.match(LOOSE_MONTH);
+  if (!match) return null;
+  const short = match[1].toLowerCase().slice(0, 3);
+  const index = MONTH_LABELS.map((label) => label.toLowerCase()).indexOf(short);
+  if (index < 0) return null;
+  let year = new Date().getFullYear();
+  if (match[2]) {
+    year = Number(match[2]);
+    if (year < 100) year += 2000;
+  }
+  return `${year}-${String(index + 1).padStart(2, "0")}`;
+}

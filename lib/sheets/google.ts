@@ -2,8 +2,9 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { sheetInfo } from "@/lib/data";
+import { monthLabel, recentMonths } from "@/lib/months";
 import { parseDelimited } from "./csv";
-import type { SheetTab } from "./parse";
+import { monthFromTabName, type SheetTab } from "./parse";
 
 const SHEETS_API = "https://sheets.googleapis.com/v4/spreadsheets";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -17,6 +18,7 @@ export interface GoogleWorkbook {
   mode: "service-account" | "api-key" | "published-csv";
   title: string;
   tabs: SheetTab[];
+  warnings: string[];
 }
 
 function readServiceAccount(): ServiceAccount | null {
@@ -150,7 +152,9 @@ async function fetchValues(
   return values.map((row) => row.map((cell) => (cell == null ? "" : String(cell))));
 }
 
-export async function fetchGoogleWorkbook(): Promise<GoogleWorkbook> {
+export async function fetchGoogleWorkbook(
+  options: { months?: string[] } = {},
+): Promise<GoogleWorkbook> {
   const publishedCsv = process.env.GOOGLE_SHEETS_CSV_URL;
   if (publishedCsv) {
     const response = await fetch(publishedCsv, { cache: "no-store" });
@@ -164,6 +168,7 @@ export async function fetchGoogleWorkbook(): Promise<GoogleWorkbook> {
       mode: "published-csv",
       title: "Published CSV",
       tabs: [{ name: "Published CSV", values: parseDelimited(text) }],
+      warnings: [],
     };
   }
 
@@ -182,10 +187,43 @@ export async function fetchGoogleWorkbook(): Promise<GoogleWorkbook> {
   const visible = sheets.filter((sheet) => !sheet.hidden && sheet.title);
   if (!visible.length) throw new Error("The spreadsheet has no readable tabs.");
 
+  const months = options.months ?? recentMonths(5);
+  const perMonth = new Map<string, (typeof visible)[number]>();
+  const extras: typeof visible = [];
+  for (const sheet of visible) {
+    const month = monthFromTabName(sheet.title);
+    if (month) {
+      if (months.includes(month)) {
+        // Tabs are in chronological order: the rightmost tab for a month wins.
+        perMonth.set(month, sheet);
+      }
+    } else if (/master|client list|account list|directory/i.test(sheet.title)) {
+      extras.push(sheet);
+    }
+  }
+
+  const selected = months
+    .map((month) => perMonth.get(month))
+    .filter((sheet): sheet is (typeof visible)[number] => Boolean(sheet));
+  for (const extra of extras) {
+    if (!selected.some((sheet) => sheet.sheetId === extra.sheetId)) selected.push(extra);
+  }
+
+  const warnings = months
+    .filter((month) => !perMonth.has(month))
+    .map((month) => `No tab found for ${monthLabel(month)} (${month}) — that month is unchanged.`);
+
+  if (!selected.length) {
+    throw new Error(
+      `No tabs matched the reporting window (${months.map(monthLabel).join(", ")}). ` +
+        `Rename the monthly tabs to include the month, e.g. "Billing Till 30 November 2026".`,
+    );
+  }
+
   const tabs: SheetTab[] = [];
   const batchSize = 4;
-  for (let start = 0; start < visible.length; start += batchSize) {
-    const batch = visible.slice(start, start + batchSize);
+  for (let start = 0; start < selected.length; start += batchSize) {
+    const batch = selected.slice(start, start + batchSize);
     const results = await Promise.all(
       batch.map(async (sheet) => ({
         name: sheet.title,
@@ -199,5 +237,6 @@ export async function fetchGoogleWorkbook(): Promise<GoogleWorkbook> {
     mode: token ? "service-account" : "api-key",
     title: "NRT Doctors WABA Billing",
     tabs,
+    warnings,
   };
 }

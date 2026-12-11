@@ -1,4 +1,4 @@
-import { parseMonth, recentMonths } from "@/lib/months";
+import { parseMonth, parseMonthLoose, recentMonths } from "@/lib/months";
 
 export type SheetTab = { name: string; values: string[][] };
 
@@ -19,6 +19,7 @@ export type ParsedField =
   | "service"
   | "total"
   | "billed"
+  | "paymentStatus"
   | "paid"
   | "pending";
 
@@ -68,6 +69,10 @@ const FIELD_ALIASES: Array<[ParsedField, string[]]> = [
     "client",
     [
       "clinicname",
+      "nameofclinichospital",
+      "nameofclinic",
+      "nameofhospital",
+      "clinicnamehospital",
       "clientname",
       "customername",
       "accountname",
@@ -85,7 +90,16 @@ const FIELD_ALIASES: Array<[ParsedField, string[]]> = [
   ],
   [
     "month",
-    ["month", "period", "billingmonth", "usagemonth", "monthyear", "billingperiod", "cycle"],
+    [
+      "month",
+      "period",
+      "billingmonth",
+      "usagemonth",
+      "monthyear",
+      "billingperiod",
+      "billduration",
+      "cycle",
+    ],
   ],
   ["status", ["accountstatus", "status", "accountstate"]],
   ["serviceType", ["servicetype", "billingtype", "billingmodel", "serviceplan", "plan", "model", "accounttype"]],
@@ -156,11 +170,26 @@ const FIELD_ALIASES: Array<[ParsedField, string[]]> = [
       "totalbilled",
       "monthlybill",
       "novemberbill",
+      "totalamtgstinr",
+      "totalamtgst",
+      "totalamountgst",
+      "totalamountwithgst",
+      "grandtotal",
       "billed",
       "invoice",
       "charges",
       "bill",
       "amount",
+    ],
+  ],
+  [
+    "paymentStatus",
+    [
+      "paymentstatus",
+      "paymentremarks",
+      "paymentcomment",
+      "statusofpayment",
+      "billpaymentstatus",
     ],
   ],
   [
@@ -255,18 +284,9 @@ export function parseNumber(value: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function monthFromTabName(name: string): string | null {
-  // "Nov Billing", "November 2026", "usage jul-26" ...
-  const direct = parseMonth(name);
-  if (direct) return direct;
-  const token = name.match(
-    /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s'_-]*(\d{2,4})?\b/i,
-  );
-  if (token) {
-    const base = `${token[1]}${token[2] ? ` ${token[2]}` : ""}`;
-    return parseMonth(base);
-  }
-  return null;
+export function monthFromTabName(name: string): string | null {
+  // "Nov Billing", "Billing Till 30 November 2026", "usage jul-26" ...
+  return parseMonthLoose(name);
 }
 
 function clean(value: string | undefined): string | null {
@@ -313,6 +333,34 @@ export function parseWorkbook(
   let skipped = 0;
   const skippedTabs: string[] = [];
 
+  // People sometimes overwrite a clinic name with the header text while
+  // copy-pasting rows. Keep a lookup from contact/POC to the account name so
+  // those rows can be recovered instead of silently dropped.
+  const contactToName = new Map<string, string>();
+  const pocToName = new Map<string, string>();
+  const contactKey = (value: string | null | undefined) => String(value ?? "").replace(/\D/g, "");
+
+  function rememberIdentity(name: string, contact: string | null | undefined, poc: string | null | undefined) {
+    const phone = contactKey(contact);
+    if (phone.length >= 8 && !contactToName.has(phone)) contactToName.set(phone, name);
+    const person = String(poc ?? "").toLowerCase().replace(/\s+/g, " ").trim();
+    if (person.length >= 3 && !pocToName.has(person)) pocToName.set(person, name);
+  }
+
+  function recoverName(contact: string | null | undefined, poc: string | null | undefined): string | null {
+    const phone = contactKey(contact);
+    if (phone.length >= 8) {
+      const hit = contactToName.get(phone);
+      if (hit) return hit;
+    }
+    const person = String(poc ?? "").toLowerCase().replace(/\s+/g, " ").trim();
+    if (person.length >= 3) {
+      const hit = pocToName.get(person);
+      if (hit) return hit;
+    }
+    return null;
+  }
+
   function upsertClient(name: string): ParsedClient {
     const key = name.toLowerCase().replace(/\s+/g, " ").trim();
     let entry = clients.get(key);
@@ -331,7 +379,7 @@ export function parseWorkbook(
       continue;
     }
     if (table.headerIndex > 0) {
-      const pre = table.values
+      const pre = tab.values
         .slice(0, table.headerIndex)
         .flat()
         .filter((cell) => clean(cell)).length;
@@ -355,13 +403,33 @@ export function parseWorkbook(
     let tabClientRows = 0;
     let usedDefaultMonth = false;
 
-    for (let index = table.headerIndex + 1; index < table.values.length; index += 1) {
-      const row = table.values[index];
+    for (let index = table.headerIndex + 1; index < tab.values.length; index += 1) {
+      const row = tab.values[index];
       if (!row || !row.some((cell) => clean(cell))) continue;
-      const rawName = clean(valueOf(row, "client"));
+      let rawName = clean(valueOf(row, "client"));
       if (!rawName) {
         skipped += 1;
         continue;
+      }
+      // Repeated header rows and total rows show up inside the data block.
+      const headerLike =
+        aliasToField.has(normalizeHeader(rawName)) ||
+        /^(name of clinic|clinic\/hospital|s\.?\s*no|sr\.?\s*no|total|grand total)\b/i.test(rawName);
+      if (headerLike) {
+        const hasValues = (
+          ["marketing", "utility", "authentication", "service", "total", "billed", "paid", "pending"] as const
+        ).some((field) => (numberOf(row, field) ?? 0) > 0);
+        const recovered = hasValues
+          ? recoverName(clean(valueOf(row, "contact")), clean(valueOf(row, "poc")))
+          : null;
+        if (!recovered) {
+          skipped += 1;
+          continue;
+        }
+        rawName = recovered;
+        warnings.push(
+          `“${tab.name}”: recovered “${recovered}” from a row whose clinic name contained the header text.`,
+        );
       }
       rowsRead += 1;
 
@@ -374,6 +442,7 @@ export function parseWorkbook(
       const email = clean(valueOf(row, "email"));
       const feedback = clean(valueOf(row, "feedback"));
       const notes = clean(valueOf(row, "notes"));
+      rememberIdentity(rawName, contact, poc);
 
       if (status) client.accountStatus = status;
       if (serviceType) client.serviceType = serviceType;
@@ -385,11 +454,17 @@ export function parseWorkbook(
       if (notes) client.notes = notes;
 
       const monthValue = clean(valueOf(row, "month"));
-      let month = monthValue ? parseMonth(monthValue) : null;
-      if (monthValue && !month) {
-        warnings.push(`“${tab.name}”: could not parse month “${monthValue}”.`);
+      // The tab is the billing run, so it wins: a November tab can contain a
+      // catch-up row for "Till 31 August 2026", and that earlier period has
+      // already been billed in its own tab. Attach the row to the tab's month
+      // to keep each month's total equal to the sheet's own monthly register.
+      let month = tabMonth;
+      if (!month) {
+        month = monthValue ? parseMonthLoose(monthValue) : null;
+        if (monthValue && !month) {
+          warnings.push(`“${tab.name}”: could not parse month “${monthValue}”.`);
+        }
       }
-      if (!month) month = tabMonth;
 
       const marketing = numberOf(row, "marketing") ?? 0;
       const utility = numberOf(row, "utility") ?? 0;
@@ -399,6 +474,7 @@ export function parseWorkbook(
       const billedRaw = numberOf(row, "billed");
       const paidRaw = numberOf(row, "paid");
       const pendingRaw = numberOf(row, "pending");
+      const paymentStatus = clean(valueOf(row, "paymentStatus"));
 
       const hasUsage =
         has("marketing") || has("utility") || has("authentication") || has("service") || has("total");
@@ -451,6 +527,16 @@ export function parseWorkbook(
         let billed = billedRaw ?? 0;
         let pending = pendingRaw;
         let paid = paidRaw;
+        // Payment Status is text ("Payment Recieved", "Pending From Clients End",
+        // "Refused to pay", blank). Treat anything explicitly marked received as
+        // collected; blank or refused stays outstanding.
+        if (pending == null && paid == null) {
+          const received = Boolean(paymentStatus) &&
+            /recie|receiv|collected|settled|success/i.test(paymentStatus!) &&
+            !/not\s|pending|refus|unpaid|due/i.test(paymentStatus!);
+          paid = received ? billed : 0;
+          pending = received ? 0 : billed;
+        }
         if (pending == null && paid != null) pending = Math.max(0, billed - paid);
         if (paid == null && pending != null) paid = Math.max(0, billed - pending);
         if (billed === 0 && paid != null && pending != null) billed = paid + pending;
@@ -468,11 +554,6 @@ export function parseWorkbook(
         `“${tab.name}”: rows without a month were assigned to ${defaultMonth}.`,
       );
     }
-    if (tabUsageRows || tabBillingRows || tabClientRows) {
-      warnings.push(
-        `“${tab.name}”: ${tabClientRows} account row(s), ${tabUsageRows} usage row(s), ${tabBillingRows} billing row(s).`,
-      );
-    }
     if (!has("marketing") && !has("utility") && (has("total") || tabUsageRows > 0)) {
       warnings.push(`“${tab.name}”: only a total volume column was found — counted as marketing.`);
     }
@@ -481,7 +562,7 @@ export function parseWorkbook(
   if (skippedTabs.length) {
     warnings.push(`Skipped tab(s) without a recognisable header: ${skippedTabs.join(", ")}.`);
   }
-  if (skipped > 0) warnings.push(`Skipped ${skipped} row(s) without a clinic name.`);
+  if (skipped > 0) warnings.push(`Ignored ${skipped} blank, header or total row(s).`);
   if (usage.size === 0 && billing.size === 0) {
     warnings.push(
       "No usage or billing rows were recognised. Check the column headers against the CSV template.",
@@ -493,7 +574,7 @@ export function parseWorkbook(
     usage: Array.from(usage.values()),
     billing: Array.from(billing.values()),
     rowsRead,
-    warnings,
+    warnings: Array.from(new Set(warnings)),
     tabs: tabs.map((tab) => tab.name),
   };
 }

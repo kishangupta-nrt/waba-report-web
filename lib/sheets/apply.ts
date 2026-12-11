@@ -1,20 +1,46 @@
 import { getDb, nowIso } from "@/lib/db";
 import { touchDataset } from "@/lib/data";
-import { serviceKey } from "@/lib/aggregate";
+import { seedDatabase } from "@/lib/seed";
 import type { DataSource } from "@/lib/types";
+import { createClientMatcher } from "./match";
 import type { ParsedWorkbook } from "./parse";
 
 function nameKey(name: string): string {
   return name.toLowerCase().replace(/\s+/g, " ").trim();
 }
 
-export function applyParsedWorkbook(parsed: ParsedWorkbook, source: DataSource): number {
+type ClientRow = {
+  id: number;
+  name: string;
+  service_type: string;
+};
+
+export function applyParsedWorkbook(
+  parsed: ParsedWorkbook,
+  source: DataSource,
+  options: { latestMonth?: string } = {},
+): number {
+  // The client master roster carries account status, plan, balances and POC
+  // details. Seed it first (a no-op when rows exist) so sheet spellings can be
+  // matched onto it instead of creating duplicate clinics.
+  seedDatabase();
   const db = getDb();
   const now = nowIso();
   let applied = 0;
 
+  const months = [...parsed.billing.map((row) => row.month), ...parsed.usage.map((row) => row.month)].sort();
+  const latestMonth = options.latestMonth ?? months.at(-1) ?? "";
+  const hasData = parsed.usage.length > 0 || parsed.billing.length > 0;
+
+  const existing = db
+    .prepare("SELECT id, name, service_type FROM clients")
+    .all() as ClientRow[];
+  const match = createClientMatcher(existing);
+  const knownByName = new Map<string, number>();
+  for (const client of existing) knownByName.set(nameKey(client.name), Number(client.id));
+
   const selectClient = db.prepare(
-    "SELECT id, service_type, november_bill, current_balance FROM clients WHERE name_key = ?",
+    "SELECT id, service_type FROM clients WHERE id = ?",
   );
   const insertClient = db.prepare(`
     INSERT INTO clients
@@ -62,96 +88,87 @@ export function applyParsedWorkbook(parsed: ParsedWorkbook, source: DataSource):
       updated_at = excluded.updated_at
   `);
 
-  const clientsById = new Map<string, { id: number; serviceType: string }>();
+  const serviceTypes = new Map<number, string>();
+  for (const client of existing) serviceTypes.set(Number(client.id), client.service_type);
+
+  function clientFor(name: string): { id: number; serviceType: string } {
+    const key = nameKey(name);
+    let id = knownByName.get(key);
+    if (id == null) {
+      const matched = match(name);
+      if (matched != null) {
+        id = matched;
+        knownByName.set(key, id);
+      }
+    }
+    if (id != null) {
+      let serviceType = serviceTypes.get(id);
+      if (!serviceType) {
+        const row = selectClient.get(id) as { service_type: string } | undefined;
+        serviceType = row?.service_type ?? "Postpaid";
+      }
+      return { id, serviceType };
+    }
+
+    const result = insertClient.run(
+      name,
+      key,
+      "Unknown",
+      "Postpaid",
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      source,
+      now,
+      now,
+    );
+    const newId = Number(result.lastInsertRowid);
+    knownByName.set(key, newId);
+    serviceTypes.set(newId, "Postpaid");
+    applied += 1;
+    return { id: newId, serviceType: "Postpaid" };
+  }
 
   db.exec("BEGIN");
   try {
-    for (const client of parsed.clients) {
-      const key = nameKey(client.name);
-      const existing = selectClient.get(key) as
-        | { id: number; service_type: string }
-        | undefined;
-
-      if (existing) {
-        updateClient.run(
-          client.accountStatus ?? null,
-          client.serviceType ?? null,
-          client.novemberBill ?? null,
-          client.currentBalance ?? null,
-          client.doctorName ?? null,
-          client.poc ?? null,
-          client.contact ?? null,
-          client.feedback ?? null,
-          client.email ?? null,
-          client.notes ?? null,
-          source,
-          now,
-          existing.id,
-        );
-        clientsById.set(key, { id: Number(existing.id), serviceType: existing.service_type });
-        applied += 1;
-      } else {
-        const result = insertClient.run(
-          client.name,
-          key,
-          client.accountStatus ?? "Unknown",
-          client.serviceType ?? "Postpaid",
-          client.novemberBill ?? null,
-          client.currentBalance ?? null,
-          client.doctorName ?? null,
-          client.poc ?? null,
-          client.contact ?? null,
-          client.feedback ?? null,
-          client.email ?? null,
-          client.notes ?? null,
-          source,
-          now,
-          now,
-        );
-        clientsById.set(key, {
-          id: Number(result.lastInsertRowid),
-          serviceType: client.serviceType ?? "Postpaid",
-        });
-        applied += 1;
-      }
+    // Demo usage and billing never mix with a real dataset. Client records are
+    // kept because they carry the account roster (status, plan, POC).
+    if (hasData) {
+      db.exec(`
+        DELETE FROM usage_monthly WHERE source = 'seed';
+        DELETE FROM billing_monthly WHERE source = 'seed';
+      `);
     }
 
-    const resolve = (name: string) => {
-      const key = nameKey(name);
-      if (clientsById.has(key)) return clientsById.get(key)!;
-      const existing = selectClient.get(key) as { id: number; service_type: string } | undefined;
-      if (existing) {
-        const entry = { id: Number(existing.id), serviceType: existing.service_type };
-        clientsById.set(key, entry);
-        return entry;
-      }
-      const result = insertClient.run(
-        name,
-        key,
-        "Unknown",
-        "Postpaid",
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
+    for (const client of parsed.clients) {
+      const target = clientFor(client.name);
+      updateClient.run(
+        client.accountStatus ?? null,
+        client.serviceType ?? null,
+        client.novemberBill ?? null,
+        client.currentBalance ?? null,
+        client.doctorName ?? null,
+        client.poc ?? null,
+        client.contact ?? null,
+        client.feedback ?? null,
+        client.email ?? null,
+        client.notes ?? null,
         source,
         now,
-        now,
+        target.id,
       );
-      const entry = { id: Number(result.lastInsertRowid), serviceType: "Postpaid" };
-      clientsById.set(key, entry);
       applied += 1;
-      return entry;
-    };
+    }
 
     for (const usage of parsed.usage) {
-      const client = resolve(usage.clientName);
+      const target = clientFor(usage.clientName);
       upsertUsage.run(
-        client.id,
+        target.id,
         usage.month,
         usage.marketing,
         usage.utility,
@@ -164,13 +181,48 @@ export function applyParsedWorkbook(parsed: ParsedWorkbook, source: DataSource):
     }
 
     for (const bill of parsed.billing) {
-      const client = resolve(bill.clientName);
-      const isPrepaid = serviceKey(client.serviceType) === "Prepaid";
+      const target = clientFor(bill.clientName);
+      const isPrepaid = target.serviceType.toLowerCase().startsWith("prepaid");
       const billed = Math.max(0, bill.billed);
       const pending = isPrepaid ? 0 : Math.min(Math.max(0, bill.pending), billed);
       const paid = isPrepaid ? billed : Math.max(0, Math.min(bill.paid, billed - pending));
-      upsertBilling.run(client.id, bill.month, billed, paid, pending, source, now);
+      upsertBilling.run(target.id, bill.month, billed, paid, pending, source, now);
       applied += 1;
+    }
+
+    if (latestMonth) {
+      // Sheet-discovered accounts become active when they messaged in the
+      // latest month; existing roster statuses are left alone.
+      db.prepare(
+        `UPDATE clients SET account_status = 'Active'
+         WHERE account_status = 'Unknown' AND id IN (
+           SELECT client_id FROM usage_monthly
+           WHERE month = ?
+             AND marketing + utility + authentication + service > 0
+         )`,
+      ).run(latestMonth);
+
+      // Fill gaps in the client-master snapshot for accounts that only exist in
+      // the sheet. Values supplied in the client roster (November bill, current
+      // balance) are preserved rather than overwritten.
+      db.prepare(
+        `UPDATE clients SET
+           november_bill = COALESCE(
+             november_bill,
+             (SELECT billed FROM billing_monthly b
+              WHERE b.client_id = clients.id AND b.month = ?)
+           ),
+           current_balance = CASE
+             WHEN lower(service_type) LIKE 'prepaid%' THEN current_balance
+             ELSE COALESCE(
+               current_balance,
+               (SELECT ROUND(COALESCE(SUM(pending), 0)) FROM billing_monthly b
+                WHERE b.client_id = clients.id)
+             )
+           END,
+           updated_at = ?
+         WHERE id IN (SELECT client_id FROM billing_monthly WHERE month = ?)`,
+      ).run(latestMonth, now, latestMonth);
     }
 
     db.exec("COMMIT");

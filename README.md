@@ -78,9 +78,15 @@ Then click **Sync from Google Sheet**. The sync:
 - reads the five most recent monthly tabs (the rightmost tab wins when a month appears twice),
 - parses flexible headers (`Utility Message`, `Marketing Message`, `Total Amt + GST(INR)`,
   `Payment Status`, `Bill Duration`, …),
-- derives paid / pending from the payment status (prepaid consumption is treated as collected),
+- derives paid / pending from the payment status column: rows marked received/settled count as
+  collected, everything else (including a blank status) stays pending. Bills for prepaid accounts
+  are treated as collected because they are paid in advance,
 - upserts by clinic + month, discards the sample usage/billing rows on the first real sync,
 - records a row in `sync_runs` so the UI can show when the last sync ran and any warnings.
+
+A tab is the billing run for its month, so the tab name decides the month. This keeps each month's
+total equal to the sheet's own monthly register even when a tab contains a catch-up row such as
+"Till 31 August 2026".
 
 ### CSV import
 
@@ -93,6 +99,29 @@ Account Status, Service Type, Doctor Name, POC, Contact, Email, Feedback, Notes
 ```
 
 Tabs/rows without a month column are treated as the client master.
+
+## Published static report (GitHub Pages)
+
+GitHub Pages cannot run Next.js API routes or a SQLite database, so the public report is a single
+self-contained HTML file generated from the same data:
+
+```bash
+npm run report:build      # sync the Google Sheet, then write docs/index.html
+npm run report:static     # rebuild docs/index.html from the local database only
+```
+
+`docs/index.html` has inline CSS, SVG charts and printable tables, so it works without JavaScript or
+network access once opened. The published copy **omits doctor names, POC names, phone numbers and
+emails**; use **Export HTML** in the local dashboard when an internal copy with contacts is needed.
+
+To publish:
+
+1. Commit and push `docs/` to the `main` branch.
+2. In GitHub → **Settings → Pages**, set **Source** to *Deploy from a branch*, branch `main`, folder
+   `/docs`.
+3. The report is served from `https://<owner>.github.io/<repo>/`.
+
+Re-run `npm run report:build` and commit the updated `docs/` whenever the sheet changes.
 
 ## Configuration
 
@@ -126,6 +155,10 @@ lib/
   seed.ts, clients-seed.ts      deterministic sample data + client roster
   report-html.ts                self-contained report renderer
   sheets/                       Google auth, CSV fetch, parsing, matching, apply
+scripts/
+  build-report.ts               sync (optional) + generate docs/index.html
+  db-reset.mjs                  delete the local database
+docs/index.html                 published static report (GitHub Pages)
 ```
 
 ## Notes

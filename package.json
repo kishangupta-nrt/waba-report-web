@@ -8,7 +8,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "db:reset": "node scripts/db-reset.mjs"
+    "db:reset": "node scripts/db-reset.mjs",
+    "report:build": "tsx scripts/build-report.ts --sync",
+    "report:static": "tsx scripts/build-report.ts"
   },
   "dependencies": {
     "@radix-ui/react-slot": "^1.2.3",
@@ -28,6 +30,7 @@
     "@types/react-dom": "^19.1.0",
     "postcss": "^8.5.6",
     "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.15",
     "typescript": "^5.8.3"
   }
 }
