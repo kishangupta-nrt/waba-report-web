@@ -548,7 +548,7 @@ export function LiveDashboard({
             variants={cardVariants}
             initial="hidden"
             animate="visible"
-            className="flex gap-4"
+            className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
           >
             <KpiCard
               label="Total message volume"
