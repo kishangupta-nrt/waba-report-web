@@ -154,6 +154,8 @@ Use **Export HTML** in the local dashboard when an internal copy with contacts i
 | `GOOGLE_SERVICE_ACCOUNT_JSON` | Full service-account JSON as one value |
 | `GOOGLE_SHEETS_API_KEY` | API key for a publicly readable sheet |
 | `GOOGLE_SHEETS_CSV_URL` | Published-CSV endpoint |
+| `GOOGLE_PREPAID_SHEET_ID` | Separate prepaid client-master spreadsheet id (defaults to the WABA prepaid sheet) |
+| `GOOGLE_PREPAID_TAB_NAME` | Prepaid client-master tab name (defaults to `WABA Prepaid Customer Sheet`) |
 | `WABA_DB_PATH` | Override the SQLite file location |
 
 ## Project structure

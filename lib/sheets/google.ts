@@ -8,6 +8,10 @@ import { monthFromTabName, type SheetTab } from "./parse";
 
 const SHEETS_API = "https://sheets.googleapis.com/v4/spreadsheets";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
+const PREPAID_SHEET_ID =
+  process.env.GOOGLE_PREPAID_SHEET_ID ?? "1IkmaCq0AKNGXIjl7Vikp0jEnLo5J1zJLoo3ijGe82Yo";
+const PREPAID_TAB_NAME =
+  process.env.GOOGLE_PREPAID_TAB_NAME ?? "WABA Prepaid Customer Sheet";
 
 interface ServiceAccount {
   client_email: string;
@@ -101,9 +105,9 @@ async function serviceAccountToken(account: ServiceAccount): Promise<string> {
 async function listSheets(
   apiKey: string | null,
   token: string | null,
+  sheetId = sheetInfo().id,
 ): Promise<{ title: string; sheetId: number; hidden?: boolean }[]> {
-  const { id } = sheetInfo();
-  const url = new URL(`${SHEETS_API}/${id}`);
+  const url = new URL(`${SHEETS_API}/${sheetId}`);
   url.searchParams.set("fields", "properties.title,sheets.properties(title,sheetId,hidden)");
   if (apiKey) url.searchParams.set("key", apiKey);
 
@@ -130,10 +134,10 @@ async function fetchValues(
   title: string,
   apiKey: string | null,
   token: string | null,
+  sheetId = sheetInfo().id,
 ): Promise<string[][]> {
-  const { id } = sheetInfo();
   const quoted = `'${title.replace(/'/g, "''")}'!A1:ZZ5000`;
-  const url = new URL(`${SHEETS_API}/${id}/values/${encodeURIComponent(quoted)}`);
+  const url = new URL(`${SHEETS_API}/${sheetId}/values/${encodeURIComponent(quoted)}`);
   url.searchParams.set("majorDimension", "ROWS");
   url.searchParams.set("valueRenderOption", "FORMATTED_VALUE");
   if (apiKey) url.searchParams.set("key", apiKey);
@@ -231,6 +235,25 @@ export async function fetchGoogleWorkbook(
       })),
     );
     tabs.push(...results);
+  }
+
+  // The prepaid customer master lives in a separate spreadsheet. It carries
+  // account status, plan, wallet balance and contact details for every client.
+  try {
+    const prepaidSheets = await listSheets(apiKey, token, PREPAID_SHEET_ID);
+    const prepaidTab = prepaidSheets.find((sheet) => sheet.title === PREPAID_TAB_NAME);
+    if (prepaidTab) {
+      tabs.push({
+        name: PREPAID_TAB_NAME,
+        values: await fetchValues(PREPAID_TAB_NAME, apiKey, token, PREPAID_SHEET_ID),
+      });
+    } else {
+      warnings.push(`Prepaid tab \"${PREPAID_TAB_NAME}\" not found in the prepaid spreadsheet.`);
+    }
+  } catch (error) {
+    warnings.push(
+      `Prepaid master not synced: ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
 
   return {
