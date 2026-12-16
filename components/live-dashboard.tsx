@@ -62,6 +62,8 @@ const cardVariants = {
   visible: { opacity: 1, y: 0, transition: { staggerChildren: 0.1 } },
 };
 
+const [filterTrigger, setFilterTrigger] = useState(0);
+
 function hasActiveFilters(filters: ClientFilters): boolean {
   return Boolean(
     (filters.status && filters.status !== "all") ||
@@ -209,6 +211,10 @@ export function LiveDashboard({
     }, 30000);
     return () => clearInterval(timer);
   }, [autoRefresh, isStatic, load]);
+
+  useEffect(() => {
+    setFilterTrigger((t) => t + 1);
+  }, [filters.status, filters.service, filters.month, filters.payment]);
 
   async function handleSync() {
     setSyncing(true);
@@ -589,6 +595,15 @@ export function LiveDashboard({
             />
           </motion.div>
         </section>
+
+        {filterTrigger > 0 && (
+          <div className="mt-3 p-3 bg-blue-50 rounded-lg text-sm text-blue-600">
+            <span className="font-medium">Current view is filtered</span>
+            <span className="ml-2 cursor-pointer" onClick={() => setFilterTrigger(0)}>
+              reset
+            </span>
+          </div>
+        )}
 
         <section aria-label="Charts" className="mb-6 grid gap-4 xl:grid-cols-3">
           <Card className="xl:col-span-2">
