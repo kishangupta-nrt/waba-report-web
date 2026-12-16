@@ -208,9 +208,16 @@ export function RevenueChart({ months }: { months: MonthAggregate[] }) {
   );
 }
 
-export function TopClientsChart({ clients }: { clients: ClientAggregate[] }) {
+export function TopClientsChart({
+  clients,
+  totalCount,
+}: {
+  clients: ClientAggregate[];
+  totalCount?: number;
+}) {
   const isTouch = useTouchTooltip();
-  const data = clients.slice(0, 8).map((client) => ({
+  const shown = clients.slice(0, 8);
+  const data = shown.map((client) => ({
     name: client.name.length > 26 ? `${client.name.slice(0, 25)}…` : client.name,
     marketing: client.totals.marketing,
     utility: client.totals.utility,
@@ -254,6 +261,9 @@ export function TopClientsChart({ clients }: { clients: ClientAggregate[] }) {
           />
         </BarChart>
       </ResponsiveContainer>
+      <p className="mt-2 text-[11px] text-muted-foreground">
+        Showing top {shown.length} of {totalCount ?? clients.length} clients in this view.
+      </p>
     </div>
   );
 }
@@ -301,10 +311,15 @@ export function StatusDonut({
               <span className="size-2 rounded-full" style={{ backgroundColor: entry.color }} />
               {entry.label}
             </span>
-            <span className="flex items-center gap-2">
-              <span className="tabular font-medium">{num(entry.count)}</span>
-              <span className="w-12 text-right text-muted-foreground">
-                {pct((entry.count / Math.max(total, 1)) * 100, 0)}
+            <span className="flex flex-col items-end gap-0.5">
+              <span className="flex items-center gap-2">
+                <span className="tabular font-medium">{num(entry.count)}</span>
+                <span className="w-10 text-right text-muted-foreground">
+                  {pct((entry.count / Math.max(total, 1)) * 100, 0)}
+                </span>
+              </span>
+              <span className="text-[10px] text-muted-foreground">
+                {money(entry.pending)} pending
               </span>
             </span>
           </div>

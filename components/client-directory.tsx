@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Wallet, AlertTriangle, Users } from "lucide-react";
+import { AlertTriangle, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/table";
 import { PlanBadge, StatusBadge } from "@/components/status-badge";
 import { serviceKey, statusKey } from "@/lib/aggregate";
+import { migrationStatusFor } from "@/lib/migrations";
 import { money, num } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { ClientAggregate } from "@/lib/types";
@@ -57,9 +58,7 @@ export function ClientDirectory({
     );
   }, [clients, tab, planLocked]);
 
-  const prepaidWallet = clients
-    .filter((c) => serviceKey(c.serviceType) === "Prepaid")
-    .reduce((sum, c) => sum + (c.currentBalance ?? 0), 0);
+  const migratedClients = clients.filter((client) => migrationStatusFor(client.name));
 
   const postpaidOutstanding = clients
     .filter((c) => serviceKey(c.serviceType) === "Postpaid")
@@ -70,9 +69,15 @@ export function ClientDirectory({
       <div className="grid gap-3 px-5 pb-4 sm:grid-cols-3">
         <div className="rounded-lg border border-border bg-muted/30 px-4 py-3">
           <p className="flex items-center gap-1.5 text-[11px] uppercase tracking-wide text-muted-foreground">
-            <Wallet className="size-3.5" /> Prepaid wallet balance
+            <Users className="size-3.5" /> Prepaid status
           </p>
-          <p className="mt-1 text-lg font-semibold tabular">{money(prepaidWallet)}</p>
+          <p className="mt-1 text-lg font-semibold tabular">
+            {num(counts.Prepaid)}{" "}
+            <span className="text-xs font-normal text-muted-foreground">accounts</span>
+          </p>
+          <p className="mt-0.5 text-[10px] text-amber-600 dark:text-amber-400">
+            {migratedClients.length} migrated to another provider
+          </p>
         </div>
         <div className="rounded-lg border border-border bg-muted/30 px-4 py-3">
           <p className="flex items-center gap-1.5 text-[11px] uppercase tracking-wide text-muted-foreground">
@@ -120,7 +125,7 @@ export function ClientDirectory({
         <span className={cn("text-[11px] text-muted-foreground", !planLocked && "ml-auto")}>
           {planLocked
             ? "Showing the plan selected in the filters above."
-            : "Balance = prepaid wallet credit / postpaid outstanding"}
+            : "Outstanding is shown for postpaid accounts only"}
         </span>
       </div>
 
@@ -132,8 +137,8 @@ export function ClientDirectory({
               <TableHead className="min-w-[230px]">Clinic</TableHead>
               <TableHead>Account status</TableHead>
               <TableHead>Service type</TableHead>
-              <TableHead className="text-right">Nov bill</TableHead>
-              <TableHead className="text-right">Balance</TableHead>
+              <TableHead className="text-right">{lastMonthLabel} bill</TableHead>
+              <TableHead className="text-right">Prepaid</TableHead>
               {showContacts ? (
                 <>
                   <TableHead>Doctor / client</TableHead>
@@ -156,6 +161,11 @@ export function ClientDirectory({
                   <TableCell>
                     <p className="text-[13px] font-medium leading-5">{client.name}</p>
                     <p className="text-[11px] text-muted-foreground">{client.accountStatus}</p>
+                    {migrationStatusFor(client.name) ? (
+                      <p className="text-[10px] font-medium text-amber-600 dark:text-amber-400">
+                        Migrated to another provider
+                      </p>
+                    ) : null}
                   </TableCell>
                   <TableCell>
                     <StatusBadge status={client.accountStatus} />
@@ -172,14 +182,14 @@ export function ClientDirectory({
                   <TableCell
                     className={cn(
                       "text-right tabular text-[13px]",
-                      isPrepaid
-                        ? "text-sky-600 dark:text-sky-400"
-                        : (client.currentBalance ?? 0) > 0
-                          ? "text-rose-600 dark:text-rose-400"
-                          : "text-muted-foreground",
+                      !isPrepaid && (client.currentBalance ?? 0) > 0
+                        ? "text-rose-600 dark:text-rose-400"
+                        : "text-muted-foreground",
                     )}
                   >
-                    {money(client.currentBalance)}
+                    {isPrepaid || client.currentBalance == null || client.currentBalance <= 0
+                      ? "—"
+                      : money(client.currentBalance)}
                   </TableCell>
                   {showContacts ? (
                     <>

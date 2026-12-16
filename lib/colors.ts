@@ -11,6 +11,8 @@ export const statusColors: Record<string, string> = {
   "Karix / legacy": "#f59e0b",
   Restricted: "#f43f5e",
   "Payment follow-up": "#8b5cf6",
+  Migrated: "#f59e0b",
+  "Migrated to another provider": "#f59e0b",
   Unknown: "#cbd5e1",
 };
 

@@ -19,10 +19,22 @@ export interface KpiCardProps {
   icon: LucideIcon;
   tone?: keyof typeof tones;
   delta?: number;
+  /** `inverse` treats a decrease as positive (useful for pending/overdue). */
+  deltaTone?: "auto" | "inverse";
   footer?: React.ReactNode;
 }
 
-export function KpiCard({ label, value, hint, icon: Icon, tone = "emerald", delta, footer }: KpiCardProps) {
+export function KpiCard({
+  label,
+  value,
+  hint,
+  icon: Icon,
+  tone = "emerald",
+  delta,
+  deltaTone = "auto",
+  footer,
+}: KpiCardProps) {
+  const deltaIsGood = deltaTone === "inverse" ? (delta ?? 0) <= 0 : (delta ?? 0) >= 0;
   return (
     <Card className="relative overflow-hidden p-5">
       <div className="flex items-start justify-between gap-3">
@@ -39,7 +51,7 @@ export function KpiCard({ label, value, hint, icon: Icon, tone = "emerald", delt
           <span
             className={cn(
               "inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[11px] font-medium tabular",
-              delta >= 0
+              deltaIsGood
                 ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
                 : "bg-rose-500/10 text-rose-600 dark:text-rose-400",
             )}
@@ -50,7 +62,6 @@ export function KpiCard({ label, value, hint, icon: Icon, tone = "emerald", delt
         ) : null}
         {hint ? <p className="truncate text-xs text-muted-foreground">{hint}</p> : null}
       </div>
-      {footer}
     </Card>
   );
 }

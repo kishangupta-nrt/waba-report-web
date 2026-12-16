@@ -1,5 +1,6 @@
 import { monthLabel } from "./months";
 import { statusColors } from "./colors";
+import { migrationStatusFor } from "./migrations";
 import type {
   BillingRecord,
   ClientAggregate,
@@ -20,6 +21,7 @@ export function statusKey(status: string): string {
   if (s.includes("karix")) return "Karix / legacy";
   if (s.includes("restricted") || s.includes("meta")) return "Restricted";
   if (s.includes("payment") || s.includes("wait")) return "Payment follow-up";
+  if (s.includes("migrat")) return "Migrated";
   if (s.includes("inactive")) return "Inactive";
   return "Unknown";
 }
@@ -42,6 +44,11 @@ function emptyTotals() {
     paid: 0,
     pending: 0,
   };
+}
+
+function pctDelta(current: number, previous: number): number {
+  if (!previous) return 0;
+  return ((current - previous) / previous) * 100;
 }
 
 export function aggregate(
@@ -196,6 +203,14 @@ export function aggregate(
     ? ((lastMonth?.total ?? 0) - previousMonth.total) / previousMonth.total * 100
     : 0;
 
+  const previousShareTotal = previousMonth?.total ?? 0;
+  const lastShareTotal = lastMonth?.total ?? 0;
+  const migratedClients = clientAggregates.filter((c) => migrationStatusFor(c.name)).length;
+  const zeroUsageClients = clientAggregates.filter((c) => c.totals.total === 0).length;
+  const unknownStatusClients = clientAggregates.filter(
+    (c) => statusKey(c.accountStatus) === "Unknown",
+  ).length;
+
   const statusMixMap = new Map<string, StatusMixEntry>();
   for (const client of clientAggregates) {
     const key = statusKey(client.accountStatus);
@@ -256,6 +271,30 @@ export function aggregate(
       lastMonthBilled: lastMonth?.billed ?? 0,
       lastMonthPaid: lastMonth?.paid ?? 0,
       lastMonthPending: lastMonth?.pending ?? 0,
+      previousMonthVolume: previousMonth?.total ?? 0,
+      previousMonthBilled: previousMonth?.billed ?? 0,
+      previousMonthPaid: previousMonth?.paid ?? 0,
+      previousMonthPending: previousMonth?.pending ?? 0,
+      previousMonthMarketing: previousMonth?.marketing ?? 0,
+      previousMonthUtility: previousMonth?.utility ?? 0,
+      lastMonthBilledDeltaPct: pctDelta(lastMonth?.billed ?? 0, previousMonth?.billed ?? 0),
+      lastMonthPaidDeltaPct: pctDelta(lastMonth?.paid ?? 0, previousMonth?.paid ?? 0),
+      lastMonthPendingDeltaPct: pctDelta(lastMonth?.pending ?? 0, previousMonth?.pending ?? 0),
+      lastMonthMarketingShareDeltaPts: lastShareTotal
+        ? ((lastMonth?.marketing ?? 0) / lastShareTotal) * 100 -
+          (previousShareTotal ? (previousMonth?.marketing ?? 0) / previousShareTotal * 100 : 0)
+        : 0,
+      lastMonthUtilityShareDeltaPts: lastShareTotal
+        ? ((lastMonth?.utility ?? 0) / lastShareTotal) * 100 -
+          (previousShareTotal ? (previousMonth?.utility ?? 0) / previousShareTotal * 100 : 0)
+        : 0,
+      volumeVsAveragePct: pctDelta(
+        lastMonth?.total ?? 0,
+        monthAggregates.length ? totals.total / monthAggregates.length : 0,
+      ),
+      migratedClients,
+      zeroUsageClients,
+      unknownStatusClients,
     },
     statusMix: Array.from(statusMixMap.values()).sort((a, b) => b.count - a.count),
     serviceMix: Array.from(serviceMixMap.values()).sort((a, b) => b.count - a.count),

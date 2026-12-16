@@ -7,6 +7,8 @@ const variants: Record<string, "success" | "secondary" | "warning" | "destructiv
   "Karix / legacy": "warning",
   Restricted: "destructive",
   "Payment follow-up": "violet",
+  Migrated: "warning",
+  "Migrated to another provider": "warning",
   Unknown: "outline",
 };
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { motion } from "framer-motion";
 import {
   AlertCircle,
   CalendarDays,
@@ -54,6 +55,11 @@ const EMPTY_FILTERS: ClientFilters = {
   search: "",
   month: "all",
   payment: "all",
+};
+
+const cardVariants = {
+  hidden: { opacity: 0, y: 20 },
+  visible: { opacity: 1, y: 0, transition: { staggerChildren: 0.1 } },
 };
 
 function hasActiveFilters(filters: ClientFilters): boolean {
@@ -532,49 +538,56 @@ export function LiveDashboard({
         </Card>
 
         <section aria-label="Key metrics" className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          <KpiCard
-            label="Total message volume"
-            value={num(totals.total)}
-            hint={`${num(Math.round(totals.averageMonthlyVolume))} avg / month`}
-            icon={MessageSquare}
-            tone="emerald"
-            delta={totals.lastMonthDeltaPct}
-          />
-          <KpiCard
-            label="Marketing messages"
-            value={num(totals.marketing)}
-            hint={`${pct(totals.total ? (totals.marketing / totals.total) * 100 : 0)} of volume`}
-            icon={Megaphone}
-            tone="violet"
-          />
-          <KpiCard
-            label="Utility messages"
-            value={num(totals.utility)}
-            hint={`${pct(totals.total ? (totals.utility / totals.total) * 100 : 0)} of volume`}
-            icon={Zap}
-            tone="sky"
-          />
-          <KpiCard
-            label="Collected"
-            value={money(totals.paid)}
-            hint={`${pct(totals.collectionPct)} of ${money(totals.billed)} billed`}
-            icon={Wallet}
-            tone="emerald"
-          />
-          <KpiCard
-            label="Pending"
-            value={money(totals.pending)}
-            hint={`${pct(totals.billed ? (totals.pending / totals.billed) * 100 : 0)} of billed outstanding`}
-            icon={AlertCircle}
-            tone="rose"
-          />
-          <KpiCard
-            label="Client accounts"
-            value={num(totals.clients)}
-            hint={`${totals.activeClients} active · ${totals.prepaidClients} prepaid · ${totals.postpaidClients} postpaid`}
-            icon={Users}
-            tone="slate"
-          />
+          <motion.div
+            variants={cardVariants}
+            initial="hidden"
+            animate="visible"
+            className="flex gap-4"
+          >
+            <KpiCard
+              label="Total message volume"
+              value={num(totals.total)}
+              hint={`${num(Math.round(totals.averageMonthlyVolume))} avg / month`}
+              icon={MessageSquare}
+              tone="emerald"
+              delta={totals.lastMonthDeltaPct}
+            />
+            <KpiCard
+              label="Marketing messages"
+              value={num(totals.marketing)}
+              hint={`${pct(totals.total ? (totals.marketing / totals.total) * 100 : 0)} of volume`}
+              icon={Megaphone}
+              tone="violet"
+            />
+            <KpiCard
+              label="Utility messages"
+              value={num(totals.utility)}
+              hint={`${pct(totals.total ? (totals.utility / totals.total) * 100 : 0)} of volume`}
+              icon={Zap}
+              tone="sky"
+            />
+            <KpiCard
+              label="Collected"
+              value={money(totals.paid)}
+              hint={`${pct(totals.collectionPct)} of ${money(totals.billed)} billed`}
+              icon={Wallet}
+              tone="emerald"
+            />
+            <KpiCard
+              label="Pending"
+              value={money(totals.pending)}
+              hint={`${pct(totals.billed ? (totals.pending / totals.billed) * 100 : 0)} of billed outstanding`}
+              icon={AlertCircle}
+              tone="rose"
+            />
+            <KpiCard
+              label="Client accounts"
+              value={num(totals.clients)}
+              hint={`${totals.activeClients} active · ${totals.prepaidClients} prepaid · ${totals.postpaidClients} postpaid`}
+              icon={Users}
+              tone="slate"
+            />
+          </motion.div>
         </section>
 
         <section aria-label="Charts" className="mb-6 grid gap-4 xl:grid-cols-3">

@@ -1,4 +1,5 @@
 import { getDb, getSetting, nowIso } from "./db";
+import { applyMigrationStatuses } from "./migrations";
 import { seedDatabase, DEFAULT_RATES, REPORT_MONTHS } from "./seed";
 import type {
   BillingRecord,
@@ -137,7 +138,7 @@ export function getDataset(): Dataset {
     source,
     sheet: sheetInfo(),
     months,
-    clients,
+    clients: applyMigrationStatuses(clients),
     usage,
     billing,
     lastSync: getLastSync(),
