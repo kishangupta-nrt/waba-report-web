@@ -55,7 +55,7 @@ export interface DashboardSettings {
   };
 }
 
-export interface SheetInfo {
+interface SheetInfo {
   id: string;
   gid: string;
   url: string;
@@ -85,7 +85,7 @@ export interface ClientMonth {
   pending: number;
 }
 
-export interface ClientTotals {
+interface ClientTotals {
   marketing: number;
   utility: number;
   authentication: number;

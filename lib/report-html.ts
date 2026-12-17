@@ -31,18 +31,13 @@ function niceMax(value: number): number {
   return step * magnitude;
 }
 
-function stackedVolumeChart(months: MonthAggregate[]): string {
-  const width = 760;
-  const height = 280;
-  const pad = { top: 16, right: 12, bottom: 34, left: 52 };
-  const innerW = width - pad.left - pad.right;
-  const innerH = height - pad.top - pad.bottom;
-  const max = niceMax(Math.max(...months.map((m) => m.total), 1));
-  const slot = innerW / Math.max(months.length, 1);
-  const barW = Math.min(58, slot * 0.52);
-  const y = (value: number) => pad.top + innerH - (value / max) * innerH;
-
-  const grid = [0, 0.25, 0.5, 0.75, 1]
+function chartGrid(
+  width: number,
+  pad: { left: number; right: number },
+  max: number,
+  y: (value: number) => number,
+): string {
+  return [0, 0.25, 0.5, 0.75, 1]
     .map((ratio) => {
       const value = max * ratio;
       const cy = y(value);
@@ -50,6 +45,38 @@ function stackedVolumeChart(months: MonthAggregate[]): string {
         <text x="${pad.left - 8}" y="${cy + 4}" text-anchor="end" class="axis">${compactNum(value)}</text>`;
     })
     .join("");
+}
+
+function chartGeometry(
+  width: number,
+  height: number,
+  pad: { top: number; right: number; bottom: number; left: number },
+  max: number,
+  monthCount: number,
+  barRatio: number,
+) {
+  const innerW = width - pad.left - pad.right;
+  const innerH = height - pad.top - pad.bottom;
+  const slot = innerW / Math.max(monthCount, 1);
+  const barW = Math.min(58, slot * barRatio);
+  const y = (value: number) => pad.top + innerH - (value / max) * innerH;
+  const grid = chartGrid(width, pad, max, y);
+  return { innerH, slot, barW, y, grid };
+}
+
+function stackedVolumeChart(months: MonthAggregate[]): string {
+  const width = 760;
+  const height = 280;
+  const pad = { top: 16, right: 12, bottom: 34, left: 52 };
+  const max = niceMax(Math.max(...months.map((m) => m.total), 1));
+  const { innerH, slot, barW, y, grid } = chartGeometry(
+    width,
+    height,
+    pad,
+    max,
+    months.length,
+    0.52,
+  );
 
   const bars = months
     .map((month, index) => {
@@ -84,22 +111,16 @@ function revenueChart(months: MonthAggregate[]): string {
   const width = 760;
   const height = 280;
   const pad = { top: 22, right: 44, bottom: 34, left: 58 };
-  const innerW = width - pad.left - pad.right;
-  const innerH = height - pad.top - pad.bottom;
   const max = niceMax(Math.max(...months.map((m) => m.billed), 1));
-  const slot = innerW / Math.max(months.length, 1);
-  const barW = Math.min(58, slot * 0.5);
-  const y = (value: number) => pad.top + innerH - (value / max) * innerH;
+  const { innerH, slot, barW, y, grid } = chartGeometry(
+    width,
+    height,
+    pad,
+    max,
+    months.length,
+    0.5,
+  );
   const yPct = (value: number) => pad.top + innerH - (Math.min(100, Math.max(0, value)) / 100) * innerH;
-
-  const grid = [0, 0.25, 0.5, 0.75, 1]
-    .map((ratio) => {
-      const value = max * ratio;
-      const cy = y(value);
-      return `<line x1="${pad.left}" x2="${width - pad.right}" y1="${cy}" y2="${cy}" class="grid"/>
-        <text x="${pad.left - 8}" y="${cy + 4}" text-anchor="end" class="axis">${compactNum(value)}</text>`;
-    })
-    .join("");
 
   const bars = months
     .map((month, index) => {

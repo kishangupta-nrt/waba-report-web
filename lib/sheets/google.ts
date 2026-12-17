@@ -61,12 +61,6 @@ function readServiceAccount(): ServiceAccount | null {
   return null;
 }
 
-export function googleSyncConfigured(): boolean {
-  if (process.env.GOOGLE_SHEETS_CSV_URL) return true;
-  if (process.env.GOOGLE_SHEETS_API_KEY) return true;
-  return readServiceAccount() != null;
-}
-
 async function serviceAccountToken(account: ServiceAccount): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const header = Buffer.from(JSON.stringify({ alg: "RS256", typ: "JWT" })).toString("base64url");
@@ -102,6 +96,23 @@ async function serviceAccountToken(account: ServiceAccount): Promise<string> {
   return json.access_token;
 }
 
+async function fetchSheetJson(
+  url: URL,
+  token: string | null,
+  buildError: (status: number, reason: string) => string,
+): Promise<any> {
+  const response = await fetch(url, {
+    headers: token ? { authorization: `Bearer ${token}` } : undefined,
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    const errorJson = (await response.json().catch(() => null)) as any;
+    const reason = errorJson?.error?.message ?? response.statusText;
+    throw new Error(buildError(response.status, reason));
+  }
+  return (await response.json()) as any;
+}
+
 async function listSheets(
   apiKey: string | null,
   token: string | null,
@@ -111,18 +122,13 @@ async function listSheets(
   url.searchParams.set("fields", "properties.title,sheets.properties(title,sheetId,hidden)");
   if (apiKey) url.searchParams.set("key", apiKey);
 
-  const response = await fetch(url, {
-    headers: token ? { authorization: `Bearer ${token}` } : undefined,
-    cache: "no-store",
-  });
-  const json = (await response.json()) as any;
-  if (!response.ok) {
-    const reason = json?.error?.message ?? response.statusText;
-    throw new Error(
-      `Could not open the spreadsheet (${response.status}): ${reason}. ` +
-        `Share the sheet with the service account as a Viewer, or check the sheet id.`,
-    );
-  }
+  const json = await fetchSheetJson(
+    url,
+    token,
+    (status, reason) =>
+      `Could not open the spreadsheet (${status}): ${reason}. ` +
+      `Share the sheet with the service account as a Viewer, or check the sheet id.`,
+  );
   return (json.sheets ?? []).map((sheet: any) => ({
     title: sheet.properties?.title ?? "",
     sheetId: Number(sheet.properties?.sheetId ?? 0),
@@ -142,16 +148,11 @@ async function fetchValues(
   url.searchParams.set("valueRenderOption", "FORMATTED_VALUE");
   if (apiKey) url.searchParams.set("key", apiKey);
 
-  const response = await fetch(url, {
-    headers: token ? { authorization: `Bearer ${token}` } : undefined,
-    cache: "no-store",
-  });
-  const json = (await response.json()) as any;
-  if (!response.ok) {
-    throw new Error(
-      `Could not read “${title}” (${response.status}): ${json?.error?.message ?? response.statusText}`,
-    );
-  }
+  const json = await fetchSheetJson(
+    url,
+    token,
+    (status, reason) => `Could not read “${title}” (${status}): ${reason}`,
+  );
   const values: unknown[][] = json.values ?? [];
   return values.map((row) => row.map((cell) => (cell == null ? "" : String(cell))));
 }
@@ -192,12 +193,13 @@ export async function fetchGoogleWorkbook(
   if (!visible.length) throw new Error("The spreadsheet has no readable tabs.");
 
   const months = options.months ?? recentMonths(5);
+  const monthSet = new Set(months);
   const perMonth = new Map<string, (typeof visible)[number]>();
   const extras: typeof visible = [];
   for (const sheet of visible) {
     const month = monthFromTabName(sheet.title);
     if (month) {
-      if (months.includes(month)) {
+      if (monthSet.has(month)) {
         // Tabs are in chronological order: the rightmost tab for a month wins.
         perMonth.set(month, sheet);
       }

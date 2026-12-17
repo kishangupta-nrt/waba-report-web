@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, Info, Sparkles } from "lucide-react";
+import { AlertTriangle, ArrowDownRight, CheckCircle2, Info, Sparkles } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import type { Insight, InsightTone } from "@/lib/insights";
 import { cn } from "@/lib/utils";
@@ -107,6 +107,3 @@ export function ExecutiveSummary({
   );
 }
 
-export function executiveIconForTone(tone: InsightTone) {
-  return tone === "good" ? ArrowUpRight : toneStyles[tone].icon;
-}

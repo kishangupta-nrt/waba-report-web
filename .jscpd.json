@@ -1,0 +1,15 @@
+{
+  "threshold": 0,
+  "reporters": ["console"],
+  "ignore": [
+    "**/node_modules/**",
+    "**/.next/**",
+    "**/out/**",
+    "docs/**",
+    "report-app/out/**",
+    "report-app/.next/**",
+    "**/*.md",
+    "package-lock.json",
+    "report-app/tsconfig.json"
+  ]
+}

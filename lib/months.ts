@@ -1,4 +1,4 @@
-export const MONTH_LABELS = [
+const MONTH_LABELS = [
   "Jan",
   "Feb",
   "Mar",
@@ -30,7 +30,7 @@ export function monthLabel(month: string): string {
   return `${MONTH_LABELS[m - 1]} ${String(year).slice(2)}`;
 }
 
-export function monthLongLabel(month: string): string {
+function monthLongLabel(month: string): string {
   const [year, m] = month.split("-").map(Number);
   if (!year || !m) return month;
   return `${MONTH_LABELS[m - 1]} ${year}`;

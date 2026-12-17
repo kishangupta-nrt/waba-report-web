@@ -1,6 +1,7 @@
 "use client";
 
 import { Progress } from "@/components/ui/progress";
+import { MoneyCell } from "@/components/table-money-cell";
 import {
   Table,
   TableBody,
@@ -271,13 +272,9 @@ export function MonthlyBreakdownTable({
               <TableCell className="text-right font-semibold tabular">{num(totals.authentication)}</TableCell>
               <TableCell className="text-right font-semibold tabular">{num(totals.service)}</TableCell>
               <TableCell className="text-right font-semibold tabular">{num(totals.total)}</TableCell>
-              <TableCell className="text-right font-semibold tabular">{money(totals.billed)}</TableCell>
-              <TableCell className="text-right font-semibold tabular text-emerald-600 dark:text-emerald-400">
-                {money(totals.paid)}
-              </TableCell>
-              <TableCell className="text-right font-semibold tabular text-rose-600 dark:text-rose-400">
-                {money(totals.pending)}
-              </TableCell>
+              <MoneyCell value={totals.billed} />
+              <MoneyCell value={totals.paid} tone="paid" />
+              <MoneyCell value={totals.pending} tone="pending" />
               <TableCell>
                 <div className="flex items-center gap-2">
                   <Progress value={overallPct} />
@@ -294,22 +291,3 @@ export function MonthlyBreakdownTable({
   );
 }
 
-export function CategoryLegend() {
-  return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
-      {(
-        [
-          ["Marketing", categoryColors.marketing],
-          ["Utility", categoryColors.utility],
-          ["Authentication", categoryColors.authentication],
-          ["Service", categoryColors.service],
-        ] as const
-      ).map(([label, color]) => (
-        <span key={label} className="flex items-center gap-1.5">
-          <span className="size-2 rounded-full" style={{ backgroundColor: color }} />
-          {label}
-        </span>
-      ))}
-    </div>
-  );
-}

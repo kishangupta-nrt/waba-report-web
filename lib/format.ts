@@ -1,5 +1,4 @@
 const inr = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
-const inr2 = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const compact = new Intl.NumberFormat("en-IN", { notation: "compact", maximumFractionDigits: 1 });
 const shortDate = new Intl.DateTimeFormat("en-IN", {
   day: "2-digit",
@@ -18,11 +17,6 @@ export function money(value: number | null | undefined, withSymbol = true): stri
   return withSymbol ? `₹${body}` : body;
 }
 
-export function moneyExact(value: number | null | undefined): string {
-  if (value == null || Number.isNaN(value)) return "—";
-  return `₹${inr2.format(value)}`;
-}
-
 export function compactNum(value: number | null | undefined): string {
   if (value == null || Number.isNaN(value)) return "—";
   return compact.format(value);
@@ -31,21 +25,6 @@ export function compactNum(value: number | null | undefined): string {
 export function pct(value: number | null | undefined, digits = 1): string {
   if (value == null || Number.isNaN(value)) return "—";
   return `${value.toFixed(digits)}%`;
-}
-
-export function deltaPct(current: number, previous: number): number {
-  if (!previous) return 0;
-  return ((current - previous) / previous) * 100;
-}
-
-export function initials(name: string): string {
-  return name
-    .replace(/[^a-zA-Z0-9 ]/g, " ")
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() ?? "")
-    .join("");
 }
 
 export function timeAgo(iso: string | null | undefined): string {

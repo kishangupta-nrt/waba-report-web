@@ -68,7 +68,7 @@ function statusCategory(status: string): string {
   return "unknown";
 }
 
-export function retailBilled(marketing: number, utility: number, auth: number): number {
+function retailBilled(marketing: number, utility: number, auth: number): number {
   return Math.round(
     marketing * DEFAULT_RATES.marketing +
       utility * DEFAULT_RATES.utility +

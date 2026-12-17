@@ -6,7 +6,6 @@ import type {
   ClientAggregate,
   ClientFilters,
   ClientMonth,
-  ClientRecord,
   DashboardAggregates,
   DashboardSettings,
   Dataset,
@@ -304,27 +303,3 @@ export function aggregate(
   };
 }
 
-export function emptyAggregate(settings: DashboardSettings, months: string[]): DashboardAggregates {
-  return aggregate(
-    {
-      generatedAt: new Date().toISOString(),
-      source: "seed",
-      sheet: { id: "", gid: "", url: "" },
-      months,
-      clients: [],
-      usage: [],
-      billing: [],
-      lastSync: null,
-      settings,
-    },
-    {},
-  );
-}
-
-export function clientDisplayStatus(status: string): string {
-  return statusKey(status);
-}
-
-export function primaryContact(client: ClientRecord): string {
-  return client.doctorName || client.poc || client.name;
-}

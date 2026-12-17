@@ -38,14 +38,14 @@ function withoutParentheticals(name: string): string {
   return name.replace(/\([^)]*\)/g, " ");
 }
 
-export function compact(name: string): string {
+function compact(name: string): string {
   return base(withoutParentheticals(name))
     .split(" ")
     .filter((token) => token && !GENERIC.has(token))
     .join("");
 }
 
-export function variants(name: string): string[] {
+function variants(name: string): string[] {
   const list = new Set<string>();
   const add = (value: string) => {
     if (value.length >= 4) list.add(value);

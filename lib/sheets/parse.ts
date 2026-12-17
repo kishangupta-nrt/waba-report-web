@@ -2,7 +2,7 @@ import { parseMonth, parseMonthLoose, recentMonths } from "@/lib/months";
 
 export type SheetTab = { name: string; values: string[][] };
 
-export type ParsedField =
+type ParsedField =
   | "client"
   | "doctor"
   | "poc"
@@ -23,7 +23,7 @@ export type ParsedField =
   | "paid"
   | "pending";
 
-export interface ParsedClient {
+interface ParsedClient {
   name: string;
   accountStatus?: string;
   serviceType?: string;
@@ -37,7 +37,7 @@ export interface ParsedClient {
   notes?: string | null;
 }
 
-export interface ParsedUsage {
+interface ParsedUsage {
   clientName: string;
   month: string;
   marketing: number;
@@ -46,7 +46,7 @@ export interface ParsedUsage {
   service: number;
 }
 
-export interface ParsedBilling {
+interface ParsedBilling {
   clientName: string;
   month: string;
   billed: number;
@@ -269,7 +269,7 @@ function headerMap(row: string[]): Map<number, ParsedField> {
 }
 
 /** Parses "1,234", "₹ 1,234.5", "3617+980", "-" into a number (or null). */
-export function parseNumber(value: unknown): number | null {
+function parseNumber(value: unknown): number | null {
   if (value == null) return null;
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
   const raw = String(value).trim();
@@ -391,7 +391,8 @@ export function parseWorkbook(
 
     const tabMonth = monthFromTabName(tab.name);
     const fields = table.map;
-    const has = (field: ParsedField) => Array.from(fields.values()).includes(field);
+    const mappedFields = new Set(fields.values());
+    const has = (field: ParsedField) => mappedFields.has(field);
     const valueOf = (row: string[], field: ParsedField): string | undefined => {
       for (const [index, mapped] of fields.entries()) {
         if (mapped === field) return row[index];

@@ -10,7 +10,7 @@ function cell(value: string | number | null | undefined): string {
  * CSV of the current filtered view — raw numbers so the file can be sorted and
  * pivoted in Excel or Sheets.
  */
-export function clientsToCsv(
+function clientsToCsv(
   clients: ClientAggregate[],
   period: string,
 ): string {

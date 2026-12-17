@@ -19,9 +19,6 @@ import { categoryColors } from "@/lib/colors";
 import { compactNum, money, num, pct } from "@/lib/format";
 import type { ClientAggregate, MonthAggregate, StatusMixEntry } from "@/lib/types";
 
-export { Sparkline } from "@/components/sparkline";
-export { ChartLegend } from "@/components/chart-legend";
-
 const MONEY_KEYS = new Set(["billed", "paid", "pending"]);
 const PERCENT_KEYS = new Set(["collectionPct"]);
 
@@ -122,6 +119,19 @@ function ChartTooltip({ active, payload, label }: any) {
 const axisTick = { fontSize: 10.5, fill: "var(--muted-foreground)" } as const;
 const axisTickStrong = { fontSize: 11, fill: "var(--foreground)", fontWeight: 500 } as const;
 
+function CategoryXAxis() {
+  return (
+    <XAxis
+      dataKey="label"
+      tickLine={false}
+      axisLine={false}
+      tick={axisTick}
+      interval="preserveStartEnd"
+      dy={8}
+    />
+  );
+}
+
 export function VolumeTrendChart({ months }: { months: MonthAggregate[] }) {
   const isTouch = useTouchTooltip();
   const reduced = usePrefersReducedMotion();
@@ -152,14 +162,7 @@ export function VolumeTrendChart({ months }: { months: MonthAggregate[] }) {
             </linearGradient>
           </defs>
           <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 6" />
-          <XAxis
-            dataKey="label"
-            tickLine={false}
-            axisLine={false}
-            tick={axisTick}
-            interval="preserveStartEnd"
-            dy={8}
-          />
+          <CategoryXAxis />
           <YAxis
             tickLine={false}
             axisLine={false}
@@ -233,14 +236,7 @@ export function RevenueChart({ months }: { months: MonthAggregate[] }) {
             </linearGradient>
           </defs>
           <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 6" />
-          <XAxis
-            dataKey="label"
-            tickLine={false}
-            axisLine={false}
-            tick={axisTick}
-            interval="preserveStartEnd"
-            dy={8}
-          />
+          <CategoryXAxis />
           <YAxis
             yAxisId="money"
             tickLine={false}

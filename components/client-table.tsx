@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ArrowDownWideNarrow,
   ArrowUpNarrowWide,
@@ -24,6 +24,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { PlanBadge, StatusBadge } from "@/components/status-badge";
+import { MoneyCell } from "@/components/table-money-cell";
 import { money, num, pct } from "@/lib/format";
 import { monthLabel } from "@/lib/months";
 import { cn } from "@/lib/utils";
@@ -42,6 +43,15 @@ const SORT_OPTIONS: Array<{ value: SortKey; label: string }> = [
   { value: "utility", label: "Utility" },
   { value: "name", label: "Client name" },
 ];
+
+interface ClientViewProps {
+  serial: number;
+  client: ClientAggregate;
+  isOpen: boolean;
+  maxVolume: number;
+  showContacts: boolean;
+  onToggle: () => void;
+}
 
 function initialsOf(name: string): string {
   return name
@@ -96,16 +106,18 @@ export function ClientUsageTable({
 }) {
   const [sortKey, setSortKey] = useState<SortKey>("total");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
-  const [page, setPage] = useState(0);
   const [expanded, setExpanded] = useState<number | null>(null);
 
   const clientKey = clients.length
     ? `${clients.length}:${clients[0]?.id}:${clients[clients.length - 1]?.id}`
     : "0";
+  const viewKey = `${clientKey}:${sortKey}:${sortDir}`;
+  const [pageState, setPageState] = useState({ viewKey: "", page: 0 });
+  const page = pageState.viewKey === viewKey ? pageState.page : 0;
 
-  useEffect(() => {
-    setPage(0);
-  }, [clientKey, sortKey, sortDir]);
+  function setPage(next: number) {
+    setPageState({ viewKey, page: next });
+  }
 
   const sorted = useMemo(() => {
     const copy = [...clients];
@@ -348,13 +360,9 @@ export function ClientUsageTable({
               <TableCell className="text-right font-semibold tabular">{num(totals.total)}</TableCell>
               <TableCell className="text-right font-semibold tabular">{num(totals.marketing)}</TableCell>
               <TableCell className="text-right font-semibold tabular">{num(totals.utility)}</TableCell>
-              <TableCell className="text-right font-semibold tabular">{money(totals.billed)}</TableCell>
-              <TableCell className="text-right font-semibold tabular text-emerald-600 dark:text-emerald-400">
-                {money(totals.paid)}
-              </TableCell>
-              <TableCell className="text-right font-semibold tabular text-rose-600 dark:text-rose-400">
-                {money(totals.pending)}
-              </TableCell>
+              <MoneyCell value={totals.billed} />
+              <MoneyCell value={totals.paid} tone="paid" />
+              <MoneyCell value={totals.pending} tone="pending" />
               <TableCell />
             </TableRow>
           </TableFooter>
@@ -375,7 +383,7 @@ export function ClientUsageTable({
             variant="outline"
             size="sm"
             disabled={safePage === 0}
-            onClick={() => setPage((p) => Math.max(0, p - 1))}
+            onClick={() => setPage(Math.max(0, safePage - 1))}
           >
             Previous
           </Button>
@@ -386,7 +394,7 @@ export function ClientUsageTable({
             variant="outline"
             size="sm"
             disabled={safePage >= pageCount - 1}
-            onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
+            onClick={() => setPage(Math.min(pageCount - 1, safePage + 1))}
           >
             Next
           </Button>
@@ -468,14 +476,7 @@ function ClientCard({
   maxVolume,
   showContacts,
   onToggle,
-}: {
-  serial: number;
-  client: ClientAggregate;
-  isOpen: boolean;
-  maxVolume: number;
-  showContacts: boolean;
-  onToggle: () => void;
-}) {
+}: ClientViewProps) {
   const shareOfMax = (client.totals.total / maxVolume) * 100;
   const collectionPct = client.totals.billed
     ? (client.totals.paid / client.totals.billed) * 100
@@ -642,14 +643,7 @@ function ClientRow({
   maxVolume,
   showContacts,
   onToggle,
-}: {
-  serial: number;
-  client: ClientAggregate;
-  isOpen: boolean;
-  maxVolume: number;
-  showContacts: boolean;
-  onToggle: () => void;
-}) {
+}: ClientViewProps) {
   const shareOfMax = (client.totals.total / maxVolume) * 100;
 
   return (

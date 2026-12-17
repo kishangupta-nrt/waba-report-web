@@ -16,10 +16,3 @@ export const statusColors: Record<string, string> = {
   Unknown: "#cbd5e1",
 };
 
-export const brand = {
-  ink: "#0f172a",
-  emerald: "#059669",
-  emeraldSoft: "#d1fae5",
-  rose: "#e11d48",
-  sky: "#0284c7",
-};

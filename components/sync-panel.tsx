@@ -180,9 +180,9 @@ export function SyncPanel({
                 restart the dev server:
               </p>
               <pre className="max-w-full whitespace-pre-wrap break-all rounded-xl bg-card p-3 text-[11px] leading-relaxed text-foreground">
-{`# Recommended: share the sheet with the service account (Viewer)
-GOOGLE_SERVICE_ACCOUNT_EMAIL=waba-dashboard@project.iam.gserviceaccount.com
-GOOGLE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\\n...\\n-----END PRIVATE KEY-----\\n"
+{`# Recommended: save the downloaded JSON key as secrets/service-account.json
+# (already gitignored), then share the sheet with its client email (Viewer).
+# Or set GOOGLE_SERVICE_ACCOUNT_EMAIL and GOOGLE_PRIVATE_KEY in .env.local
 
 # Or: public link / published CSV
 GOOGLE_SHEETS_API_KEY=...

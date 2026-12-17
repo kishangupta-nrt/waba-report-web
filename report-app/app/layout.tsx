@@ -1,40 +1,19 @@
-import type { Metadata, Viewport } from "next";
+import type { Metadata } from "next";
+import { siteDescription, siteViewport, themeInitScript } from "@/lib/layout-config";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "NRT Doctors · WABA Billing Report",
-  description:
-    "Message volume, marketing vs utility split and month-wise collections for NRT Doctors WhatsApp Business accounts.",
+  description: siteDescription,
 };
 
-export const viewport: Viewport = {
-  width: "device-width",
-  initialScale: 1,
-  viewportFit: "cover",
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f5faf7" },
-    { media: "(prefers-color-scheme: dark)", color: "#0e1715" },
-  ],
-};
-
-const themeScript = `
-  (function () {
-    try {
-      document.documentElement.classList.add('js');
-      var stored = localStorage.getItem('waba-theme');
-      var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      if (stored === 'dark' || (!stored && prefersDark)) {
-        document.documentElement.classList.add('dark');
-      }
-    } catch (e) {}
-  })();
-`;
+export const viewport = siteViewport;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body className="min-h-screen antialiased">{children}</body>
     </html>

@@ -6,7 +6,7 @@ export type SqliteDb = DatabaseSync;
 
 const globalForDb = globalThis as unknown as { __wabaDb?: SqliteDb };
 
-export function databaseFile(): string {
+function databaseFile(): string {
   const configured = process.env.WABA_DB_PATH;
   if (configured && configured.trim()) {
     return path.isAbsolute(configured) ? configured : path.join(process.cwd(), configured);

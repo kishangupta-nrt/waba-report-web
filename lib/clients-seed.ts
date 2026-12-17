@@ -1,16 +1,6 @@
-export interface SeedClient {
-  name: string;
-  accountStatus: string;
-  serviceType: string;
-  novemberBill: number | null;
-  currentBalance: number | null;
-  doctorName: string | null;
-  poc: string | null;
-  contact: string | null;
-  feedback: string | null;
-  email: string | null;
-  notes: string | null;
-}
+import type { ClientRecord } from "./types";
+
+export type SeedClient = Omit<ClientRecord, "id">;
 
 /**
  * Client master transcribed from the "NRT Doctors WABA Billing" sheet

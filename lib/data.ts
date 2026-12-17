@@ -42,7 +42,7 @@ function settingsSnapshot(): DashboardSettings {
   };
 }
 
-export function getLastSync(): SyncRun | null {
+function getLastSync(): SyncRun | null {
   const row = getDb()
     .prepare(
       `SELECT id, source, started_at, finished_at, status, rows_read, rows_applied, message
