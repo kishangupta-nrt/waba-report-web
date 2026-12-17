@@ -14,11 +14,11 @@ function Progress({ value, className, indicatorClassName, ...props }: ProgressPr
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(clamped)}
-      className={cn("h-1.5 w-full overflow-hidden rounded-full bg-muted", className)}
+      className={cn("progress-track h-1.5 w-full bg-muted", className)}
       {...props}
     >
       <div
-        className={cn("h-full rounded-full bg-primary transition-[width] duration-500", indicatorClassName)}
+        className={cn("progress-fill bg-primary", indicatorClassName)}
         style={{ width: `${clamped}%` }}
       />
     </div>

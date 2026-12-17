@@ -8,15 +8,19 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f7faf8" },
-    { media: "(prefers-color-scheme: dark)", color: "#101815" },
+    { media: "(prefers-color-scheme: light)", color: "#f5faf7" },
+    { media: "(prefers-color-scheme: dark)", color: "#0e1715" },
   ],
 };
 
 const themeScript = `
   (function () {
     try {
+      document.documentElement.classList.add('js');
       var stored = localStorage.getItem('waba-theme');
       var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
       if (stored === 'dark' || (!stored && prefersDark)) {
@@ -32,7 +36,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body>{children}</body>
+      <body className="min-h-screen antialiased">{children}</body>
     </html>
   );
 }

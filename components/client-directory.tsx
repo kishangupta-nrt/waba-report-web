@@ -1,7 +1,17 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { AlertTriangle, Users } from "lucide-react";
+import {
+  AlertTriangle,
+  Building2,
+  Mail,
+  Phone,
+  Stethoscope,
+  UserRound,
+  Users,
+  Wallet,
+} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -20,6 +30,15 @@ import type { ClientAggregate } from "@/lib/types";
 
 type Tab = "All" | "Prepaid" | "Postpaid" | "Legacy";
 
+function matchesTab(client: ClientAggregate, tab: Tab): boolean {
+  if (tab === "All") return true;
+  if (tab === "Prepaid") return serviceKey(client.serviceType) === "Prepaid";
+  if (tab === "Postpaid") return serviceKey(client.serviceType) === "Postpaid";
+  return (
+    serviceKey(client.serviceType) === "Other" || statusKey(client.accountStatus) === "Karix / legacy"
+  );
+}
+
 export function ClientDirectory({
   clients,
   lastMonthLabel,
@@ -36,26 +55,16 @@ export function ClientDirectory({
   const counts = useMemo(
     () => ({
       All: clients.length,
-      Prepaid: clients.filter((c) => serviceKey(c.serviceType) === "Prepaid").length,
-      Postpaid: clients.filter((c) => serviceKey(c.serviceType) === "Postpaid").length,
-      Legacy: clients.filter(
-        (c) =>
-          serviceKey(c.serviceType) === "Other" ||
-          statusKey(c.accountStatus) === "Karix / legacy",
-      ).length,
+      Prepaid: clients.filter((c) => matchesTab(c, "Prepaid")).length,
+      Postpaid: clients.filter((c) => matchesTab(c, "Postpaid")).length,
+      Legacy: clients.filter((c) => matchesTab(c, "Legacy")).length,
     }),
     [clients],
   );
 
   const filtered = useMemo(() => {
     if (planLocked || tab === "All") return clients;
-    if (tab === "Prepaid") return clients.filter((c) => serviceKey(c.serviceType) === "Prepaid");
-    if (tab === "Postpaid") return clients.filter((c) => serviceKey(c.serviceType) === "Postpaid");
-    return clients.filter(
-      (c) =>
-        serviceKey(c.serviceType) === "Other" ||
-        statusKey(c.accountStatus) === "Karix / legacy",
-    );
+    return clients.filter((client) => matchesTab(client, tab));
   }, [clients, tab, planLocked]);
 
   const migratedClients = clients.filter((client) => migrationStatusFor(client.name));
@@ -65,50 +74,66 @@ export function ClientDirectory({
     .reduce((sum, c) => sum + (c.months.at(-1)?.pending ?? 0), 0);
 
   return (
-    <div>
-      <div className="grid gap-3 px-5 pb-4 sm:grid-cols-3">
-        <div className="rounded-lg border border-border bg-muted/30 px-4 py-3">
-          <p className="flex items-center gap-1.5 text-[11px] uppercase tracking-wide text-muted-foreground">
-            <Users className="size-3.5" /> Prepaid status
+    <div className="min-w-0">
+      <div className="grid gap-3 px-4 pb-4 sm:grid-cols-3 sm:px-5">
+        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-gradient-to-br from-sky-500/8 to-transparent px-4 py-3.5">
+          <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+            <span className="icon-tile size-6 bg-sky-500/12 text-sky-600 dark:text-sky-300">
+              <Users className="size-3.5" />
+            </span>
+            Prepaid status
           </p>
-          <p className="mt-1 text-lg font-semibold tabular">
+          <p className="mt-2 font-display text-xl font-semibold tabular">
             {num(counts.Prepaid)}{" "}
             <span className="text-xs font-normal text-muted-foreground">accounts</span>
           </p>
-          <p className="mt-0.5 text-[10px] text-amber-600 dark:text-amber-400">
+          <p className="mt-0.5 text-[10.5px] text-amber-600 dark:text-amber-400">
             {migratedClients.length} migrated to another provider
           </p>
         </div>
-        <div className="rounded-lg border border-border bg-muted/30 px-4 py-3">
-          <p className="flex items-center gap-1.5 text-[11px] uppercase tracking-wide text-muted-foreground">
-            <AlertTriangle className="size-3.5" /> {lastMonthLabel} postpaid outstanding
+        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-gradient-to-br from-rose-500/8 to-transparent px-4 py-3.5">
+          <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+            <span className="icon-tile size-6 bg-rose-500/12 text-rose-600 dark:text-rose-300">
+              <AlertTriangle className="size-3.5" />
+            </span>
+            {lastMonthLabel} postpaid due
           </p>
-          <p className="mt-1 text-lg font-semibold tabular text-rose-600 dark:text-rose-400">
+          <p className="mt-2 font-display text-xl font-semibold tabular text-rose-600 dark:text-rose-400">
             {money(postpaidOutstanding)}
           </p>
-        </div>
-        <div className="rounded-lg border border-border bg-muted/30 px-4 py-3">
-          <p className="flex items-center gap-1.5 text-[11px] uppercase tracking-wide text-muted-foreground">
-            <Users className="size-3.5" /> Accounts in view
+          <p className="mt-0.5 text-[10.5px] text-muted-foreground">
+            Outstanding on postpaid accounts
           </p>
-          <p className="mt-1 text-lg font-semibold tabular">
-            {num(counts.All)}{" "}
-            <span className="text-xs font-normal text-muted-foreground">
-              · {counts.Prepaid} prepaid / {counts.Postpaid} postpaid
+        </div>
+        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-gradient-to-br from-primary/8 to-transparent px-4 py-3.5">
+          <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+            <span className="icon-tile size-6 bg-primary/12 text-primary">
+              <Building2 className="size-3.5" />
             </span>
+            Accounts in view
+          </p>
+          <p className="mt-2 font-display text-xl font-semibold tabular">
+            {num(counts.All)}
+            <span className="ml-2 text-[11px] font-normal text-muted-foreground">
+              {counts.Prepaid} prepaid / {counts.Postpaid} postpaid
+            </span>
+          </p>
+          <p className="mt-0.5 text-[10.5px] text-muted-foreground">
+            {counts.Legacy} legacy or other plans
           </p>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 px-5 pb-4">
-        {!planLocked
-          ? (["All", "Prepaid", "Postpaid", "Legacy"] as Tab[]).map((item) => (
+      <div className="flex flex-wrap items-center gap-2 px-4 pb-4 sm:px-5">
+        {!planLocked ? (
+          <div className="flex flex-wrap items-center gap-1.5 rounded-full border border-border/80 bg-muted/30 p-1">
+            {(["All", "Prepaid", "Postpaid", "Legacy"] as Tab[]).map((item) => (
               <Button
                 key={item}
                 size="sm"
-                variant={tab === item ? "default" : "outline"}
+                variant={tab === item ? "default" : "ghost"}
                 onClick={() => setTab(item)}
-                className="rounded-full"
+                className={cn("h-7 rounded-full px-2.5", tab !== item && "hover:bg-card")}
               >
                 {item}
                 <span
@@ -120,8 +145,9 @@ export function ClientDirectory({
                   {counts[item]}
                 </span>
               </Button>
-            ))
-          : null}
+            ))}
+          </div>
+        ) : null}
         <span className={cn("text-[11px] text-muted-foreground", !planLocked && "ml-auto")}>
           {planLocked
             ? "Showing the plan selected in the filters above."
@@ -129,12 +155,130 @@ export function ClientDirectory({
         </span>
       </div>
 
-      <div className="scroll-area max-h-[460px] overflow-auto border-t border-border">
-        <Table className="min-w-[1080px]">
-          <TableHeader className="sticky top-0 z-10 bg-card shadow-[0_1px_0_var(--border)]">
+      {/* Mobile / tablet / laptop card directory */}
+      <div className="scroll-area max-h-[600px] overflow-y-auto border-t border-border min-[1400px]:hidden">
+        <div className="grid gap-3 p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-3">
+          {filtered.map((client, index) => {
+            const isPrepaid = serviceKey(client.serviceType) === "Prepaid";
+            const migrated = migrationStatusFor(client.name);
+            return (
+              <article
+                key={client.id}
+                className="min-w-0 rounded-2xl border border-border/80 bg-card/70 p-3.5 transition-[border-color,box-shadow] duration-300 hover:border-primary/25 hover:shadow-md"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-[13px] font-semibold leading-5">{client.name}</p>
+                    <p className="mt-0.5 text-[10.5px] text-muted-foreground">
+                      #{index + 1} · {client.accountStatus}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 flex-col items-end gap-1">
+                    <StatusBadge status={client.accountStatus} />
+                  </div>
+                </div>
+
+                {migrated ? (
+                  <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-amber-500/12 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
+                    <AlertTriangle className="size-3" /> Migrated to another provider
+                  </p>
+                ) : null}
+
+                <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                  <PlanBadge serviceType={client.serviceType} />
+                  {client.serviceType !== "Prepaid" && client.serviceType !== "Postpaid" ? (
+                    <span className="truncate text-[10px] text-muted-foreground">
+                      {client.serviceType}
+                    </span>
+                  ) : null}
+                </div>
+
+                <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                  <div className="rounded-xl bg-muted/30 px-2.5 py-2">
+                    <dt className="text-[9.5px] uppercase tracking-wide text-muted-foreground">
+                      {lastMonthLabel} bill
+                    </dt>
+                    <dd className="mt-0.5 font-semibold tabular">{money(client.novemberBill)}</dd>
+                  </div>
+                  <div className="rounded-xl bg-muted/30 px-2.5 py-2">
+                    <dt className="flex items-center gap-1 text-[9.5px] uppercase tracking-wide text-muted-foreground">
+                      <Wallet className="size-3" /> Balance
+                    </dt>
+                    <dd
+                      className={cn(
+                        "mt-0.5 font-semibold tabular",
+                        !isPrepaid && (client.currentBalance ?? 0) > 0
+                          ? "text-rose-600 dark:text-rose-400"
+                          : "text-muted-foreground",
+                      )}
+                    >
+                      {isPrepaid || client.currentBalance == null || client.currentBalance <= 0
+                        ? "—"
+                        : money(client.currentBalance)}
+                    </dd>
+                  </div>
+                </dl>
+
+                {showContacts &&
+                (client.doctorName ||
+                  client.poc ||
+                  client.contact ||
+                  client.email ||
+                  client.notes ||
+                  client.feedback) ? (
+                  <div className="mt-3 space-y-1.5 border-t border-border/70 pt-3 text-[11px] text-muted-foreground">
+                    {client.doctorName ? (
+                      <p className="flex items-start gap-2">
+                        <Stethoscope className="mt-0.5 size-3 shrink-0" />
+                        <span className="min-w-0 break-words">{client.doctorName}</span>
+                      </p>
+                    ) : null}
+                    {client.poc ? (
+                      <p className="flex items-start gap-2">
+                        <UserRound className="mt-0.5 size-3 shrink-0" />
+                        <span className="min-w-0 break-words">{client.poc}</span>
+                      </p>
+                    ) : null}
+                    {client.contact ? (
+                      <p className="flex items-start gap-2">
+                        <Phone className="mt-0.5 size-3 shrink-0" />
+                        <span className="min-w-0 break-words tabular">{client.contact}</span>
+                      </p>
+                    ) : null}
+                    {client.email ? (
+                      <a
+                        href={`mailto:${client.email}`}
+                        className="flex items-start gap-2 break-all text-primary hover:underline"
+                      >
+                        <Mail className="mt-0.5 size-3 shrink-0" />
+                        {client.email}
+                      </a>
+                    ) : null}
+                    {client.notes || client.feedback ? (
+                      <p className="rounded-lg bg-muted/30 px-2.5 py-2 text-[10.5px] leading-relaxed">
+                        {client.notes || client.feedback}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+              </article>
+            );
+          })}
+          {filtered.length === 0 ? (
+            <p className="col-span-full py-10 text-center text-sm text-muted-foreground">
+              No accounts match the current filters.
+            </p>
+          ) : null}
+        </div>
+      </div>
+
+      {/* Desktop table */}
+      <div className="scroll-area hidden max-h-[520px] overflow-y-auto border-t border-border min-[1400px]:block">
+        <Table className="min-w-[960px]">
+          <TableHeader className="sticky top-0 z-10 bg-card/95 shadow-[0_1px_0_var(--border)] backdrop-blur">
             <TableRow className="hover:bg-transparent">
               <TableHead className="w-12 text-right">#</TableHead>
-              <TableHead className="min-w-[230px]">Clinic</TableHead>
+              <TableHead className="min-w-[220px]">Clinic</TableHead>
               <TableHead>Account status</TableHead>
               <TableHead>Service type</TableHead>
               <TableHead className="text-right">{lastMonthLabel} bill</TableHead>
@@ -144,8 +288,8 @@ export function ClientDirectory({
                   <TableHead>Doctor / client</TableHead>
                   <TableHead>POC</TableHead>
                   <TableHead>Contact</TableHead>
-                  <TableHead className="min-w-[200px]">Email</TableHead>
-                  <TableHead className="min-w-[160px]">Notes</TableHead>
+                  <TableHead className="min-w-[180px]">Email</TableHead>
+                  <TableHead className="min-w-[150px]">Notes</TableHead>
                 </>
               ) : null}
             </TableRow>
@@ -196,7 +340,9 @@ export function ClientDirectory({
                       <TableCell className="text-[12px] text-muted-foreground">
                         {client.doctorName || "—"}
                       </TableCell>
-                      <TableCell className="text-[12px] text-muted-foreground">{client.poc || "—"}</TableCell>
+                      <TableCell className="text-[12px] text-muted-foreground">
+                        {client.poc || "—"}
+                      </TableCell>
                       <TableCell className="text-[12px] tabular">{client.contact || "—"}</TableCell>
                       <TableCell className="text-[12px]">
                         {client.email ? (

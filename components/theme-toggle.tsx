@@ -29,8 +29,21 @@ export function ThemeToggle() {
       onClick={toggle}
       aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
       title={dark ? "Switch to light mode" : "Switch to dark mode"}
+      className="group relative overflow-hidden rounded-full"
     >
-      {dark ? <Sun /> : <Moon />}
+      <span
+        className={`absolute inset-0 bg-gradient-to-br from-amber-200/60 via-transparent to-violet-300/50 opacity-0 transition-opacity duration-300 dark:opacity-100 ${
+          dark ? "" : "group-hover:opacity-60"
+        }`}
+        aria-hidden="true"
+      />
+      <span className="relative flex items-center justify-center">
+        {dark ? (
+          <Sun className="size-4 transition-transform duration-500 group-hover:rotate-90" />
+        ) : (
+          <Moon className="size-4 transition-transform duration-500 group-hover:-rotate-12" />
+        )}
+      </span>
     </Button>
   );
 }
