@@ -126,7 +126,7 @@ export function KpiCard({
       </div>
 
       {footer ? <div className="mt-3">{footer}</div> : null}
-      {tone === "emerald" && delta === undefined && label.toLowerCase().includes("total") : null}
+      {null}
     </Card>
   );
 }
