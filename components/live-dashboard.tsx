@@ -62,6 +62,11 @@ const cardVariants = {
   visible: { opacity: 1, y: 0, transition: { staggerChildren: 0.1 } },
 };
 
+const sectionVariants = {
+  hidden: { opacity: 0, x: 20 },
+  visible: { opacity: 1, x: 0, transition: { type: "spring", stiffness: 200 } },
+};
+
 const [filterTrigger, setFilterTrigger] = useState(0);
 
 function hasActiveFilters(filters: ClientFilters): boolean {
@@ -100,13 +105,7 @@ function readFiltersFromUrl(): ClientFilters | null {
   return hasActiveFilters(next) ? next : null;
 }
 
-export function LiveDashboard({
-  initialDataset,
-  mode = "live",
-}: {
-  initialDataset: Dataset;
-  mode?: DashboardMode;
-}) {
+export function LiveDashboard({ initialDataset, mode = "live" }: { initialDataset: Dataset; mode?: DashboardMode }) {
   const isStatic = mode === "static";
   const [dataset, setDataset] = useState<Dataset>(initialDataset);
   const [filters, setFilters] = useState<ClientFilters>(EMPTY_FILTERS);
@@ -226,9 +225,7 @@ export function LiveDashboard({
       }
       setNotice({
         tone: "success",
-        text: `Synced ${num(json.rowsApplied)} rows from Google Sheets${
-          json.warnings?.length ? ` · ${json.warnings.length} warning(s)` : ""
-        }.`,
+        text: `Synced ${num(json.rowsApplied)} rows from Google Sheets${json.warnings?.length ? ` · ${json.warnings.length} warning(s)` : ""}.`,
       });
       await load(true);
     } catch (error) {
@@ -289,30 +286,68 @@ export function LiveDashboard({
     setFilters((prev) => ({ ...prev, [key]: key === "search" ? "" : "all" }));
   }
 
-  const snapshotDate = new Date(dataset.generatedAt).toLocaleDateString("en-IN", {
+  function snapshotDateStr = new Date(dataset.generatedAt).toLocaleDateString("en-IN", {
     day: "2-digit",
     month: "short",
     year: "numeric",
   });
 
   const singleMonth = filters.month && filters.month !== "all" ? filters.month : null;
-  const periodKey = singleMonth
-    ? singleMonth
-    : `${dataset.months[0]}-to-${dataset.months.at(-1)}`;
+  const periodKey = singleMonth ? singleMonth : `${dataset.months[0]}-to-${dataset.months.at(-1)}`;
   const periodLabel = singleMonth ? monthLabel(singleMonth) : rangeLabel(dataset.months);
   const filterQuery = filtersToParams(filters).toString();
   const reportHref = filterQuery ? `/api/report/html?${filterQuery}` : "/api/report/html";
   const reportDownloadHref = `${reportHref}${filterQuery ? "&" : "?"}download=1`;
 
   return (
-    <div className="min-h-screen">
-      <header className="sticky top-0 z-30 border-b border-border/70 bg-background/85 backdrop-blur-xl no-print">
-        <div className="mx-auto flex h-16 max-w-[1480px] items-center gap-3 px-4 lg:px-8">
-          <div className="flex size-9 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground shadow-sm">
+    <div
+      style={{ overflowX: "hidden" }}
+      className="min-h-screen bg-background text-foreground"
+    >
+      <style>{`
+        .trend-gradient-bg {
+          background: var(--trend-gradient);
+          background-size: 400% 400%;
+          animation: gradientShift 15s ease infinite;
+        }
+        @keyframes gradientShift {
+          0%, 100% { background-position: 0% 50%; }
+          50% { background-position: 100% 50%; }
+        }
+        .soft-shadow { box-shadow: var(--soft-shadow); }
+        .softer-shadow { box-shadow: var(--softer-shadow); }
+        .glass-card {
+          background: rgba(255, 255, 255, 0.7);
+          backdrop-filter: blur(12px);
+          -webkit-backdrop-filter: blur(12px);
+        }
+        .dark .glass-card {
+          background: rgba(30, 30, 30, 0.7);
+        }
+        .icon-pulse {
+          animation: pulse 2s ease-in-out infinite;
+        }
+        @keyframes pulse {
+          0%, 100% { opacity: 1; }
+          50% { opacity: 0.5; }
+        }
+        .no-horizontal-overflow {
+          overflow-x: hidden;
+        }
+      `}</style>
+
+      <header
+        style={{ background: "var(--background)", backdropFilter: "blur(16px)" }}
+        className="sticky top-0 z-30 border-b border-border/70 bg-background/85 backdrop-blur-xl no-print no-horizontal-overflow"
+      >
+        <div className="mx-auto flex h-16 max-w-[1480px] items-center gap-3 px-4 lg:px-8 no-horizontal-overflow">
+          <div className="flex size-9 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground shadow-sm icon-pulse">
             N
           </div>
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold tracking-tight">NRT Doctors · WABA Billing</p>
+            <p className="truncate text-sm font-semibold tracking-tight text-foreground">
+              NRT Doctors · WABA Billing
+            </p>
             <p className="hidden text-[11px] text-muted-foreground sm:block">
               Message volume &amp; collections · {rangeLabel(dataset.months)}
             </p>
@@ -323,13 +358,13 @@ export function LiveDashboard({
               <span className="hidden items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-medium text-sky-700 md:inline-flex dark:border-sky-900 dark:bg-sky-950/60 dark:text-sky-300">
                 <CalendarDays className="size-3" />
                 Snapshot
-                <span className="text-sky-600/70 dark:text-sky-400/70">· {snapshotDate}</span>
+                <span className="text-sky-600/70 dark:text-sky-400/70">· {snapshotDateStr}</span>
               </span>
             ) : (
               <span className="hidden items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-700 md:inline-flex dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-300">
                 <span className="relative flex size-1.5">
                   <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-500 opacity-70" />
-                  <span className="relative inline-flex size-1.5 rounded-full bg-emerald-500" />
+                  <span className="relative inline-flex size-1.5 rounded-round bg-emerald-500" />
                 </span>
                 Live
                 <span className="text-emerald-600/70 dark:text-emerald-400/70" suppressHydrationWarning>
@@ -356,8 +391,7 @@ export function LiveDashboard({
                 </Button>
                 <Button size="sm" asChild>
                   <a href={reportDownloadHref}>
-                    <Download />
-                    <span className="hidden sm:inline">Export HTML</span>
+                    <Download /> Export HTML
                   </a>
                 </Button>
               </>
@@ -367,8 +401,10 @@ export function LiveDashboard({
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1480px] px-4 pb-16 lg:px-8">
-        <section className="relative -mx-4 mb-6 overflow-hidden border-b border-border/60 px-4 py-8 lg:-mx-8 lg:px-8">
+      <main className="mx-auto max-w-[1480px] px-4 pb-16 lg:px-8 no-horizontal-overflow">
+        <section
+          className="relative -mx-4 mb-6 overflow-hidden border-b border-border/60 px-4 py-8 lg:-mx-8 lg:px-8 no-horizontal-overflow"
+        >
           <div className="pointer-events-none absolute inset-0 grid-fade opacity-60" />
           <div className="relative flex flex-wrap items-end justify-between gap-6">
             <div>
@@ -396,7 +432,9 @@ export function LiveDashboard({
               </div>
               <div>
                 <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">Last month</dt>
-                <dd className="mt-1 font-medium">{lastMonth ? monthLabel(lastMonth.month) : "—"}</dd>
+                <dd className="mt-1 font-medium">
+                  {lastMonth ? monthLabel(lastMonth.month) : "—"}
+                </dd>
               </div>
             </dl>
           </div>
@@ -409,7 +447,7 @@ export function LiveDashboard({
           ) : null}
         </section>
 
-        <Card className="mb-6 p-3 no-print">
+        <Card className="mb-6 p-3 no-print glass-card softer-shadow">
           <div className="flex flex-col gap-3">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
               <div className="relative flex-1">
@@ -505,12 +543,10 @@ export function LiveDashboard({
               <p className="text-xs text-muted-foreground">
                 Showing{" "}
                 <span className="font-medium text-foreground">{num(totals.clients)}</span> of{" "}
-                <span className="font-medium text-foreground">{num(dataset.clients.length)}</span>{" "}
-                clients · {money(totals.billed)} billed ·{" "}
+                <span className="font-medium text-foreground">{num(dataset.clients.length)}</span>{" "}clients · {money(totals.billed)} billed ·{" "}
                 <span className={cn(totals.pending > 0 && "text-rose-600 dark:text-rose-400")}>
                   {money(totals.pending)}
-                </span>{" "}
-                pending
+                </span>{" "}pending
               </p>
               <div className="ml-auto flex flex-wrap items-center gap-1.5">
                 {activeChips.map((chip) => (
@@ -543,7 +579,10 @@ export function LiveDashboard({
           </div>
         </Card>
 
-        <section aria-label="Key metrics" className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <section
+          aria-label="Key metrics"
+          className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3 no-horizontal-overflow"
+        >
           <motion.div
             variants={cardVariants}
             initial="hidden"
@@ -599,13 +638,14 @@ export function LiveDashboard({
         {filterTrigger > 0 && (
           <div className="mt-3 p-3 bg-blue-50 rounded-lg text-sm text-blue-600">
             <span className="font-medium">Current view is filtered</span>
-            <span className="ml-2 cursor-pointer" onClick={() => setFilterTrigger(0)}>
-              reset
-            </span>
+            <span className="ml-2 cursor-pointer" onClick={() => setFilterTrigger(0)}>reset</span>
           </div>
         )}
 
-        <section aria-label="Charts" className="mb-6 grid gap-4 xl:grid-cols-3">
+        <section
+          aria-label="Charts"
+          className="mb-6 grid gap-4 xl:grid-cols-3 no-horizontal-overflow"
+        >
           <Card className="xl:col-span-2">
             <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
               <div>
@@ -662,184 +702,3 @@ export function LiveDashboard({
               </div>
               <ChartLegend
                 items={[
-                  { label: "Collected", color: "#10b981" },
-                  { label: "Pending", color: "#f43f5e" },
-                  { label: "Collection %", color: "#8b5cf6" },
-                ]}
-              />
-            </CardHeader>
-            <CardContent>
-              <RevenueChart months={months} />
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Collection progress</CardTitle>
-              <CardDescription>
-                Target {pct(dataset.settings.collectionTargetPct, 0)} collected each month
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {months.map((month) => (
-                <div key={month.month} className="space-y-1">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium">{month.label}</span>
-                    <span className="tabular text-muted-foreground">
-                      {pct(month.collectionPct, 0)} · {money(month.paid)}
-                    </span>
-                  </div>
-                  <Progress
-                    value={month.collectionPct}
-                    indicatorClassName={
-                      month.collectionPct >= dataset.settings.collectionTargetPct
-                        ? "bg-emerald-500"
-                        : month.collectionPct >= 80
-                          ? "bg-amber-500"
-                          : "bg-rose-500"
-                    }
-                  />
-                </div>
-              ))}
-              {lastMonth ? (
-                <div className="mt-4 rounded-lg border border-border bg-muted/25 p-3">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium">{lastMonth.label} volume vs target</span>
-                    <span className="tabular text-muted-foreground">
-                      {pct(lastMonth.volumeProgressPct, 0)}
-                    </span>
-                  </div>
-                  <Progress value={lastMonth.volumeProgressPct} className="mt-2" />
-                  <p className="mt-1.5 text-[11px] text-muted-foreground">
-                    {num(lastMonth.total)} of {num(dataset.settings.monthlyVolumeTarget)} messages
-                  </p>
-                </div>
-              ) : null}
-            </CardContent>
-          </Card>
-        </section>
-
-        <section className="mb-6 grid gap-4 xl:grid-cols-2">
-          <Card>
-            <CardHeader>
-              <CardTitle>Top clients by volume</CardTitle>
-              <CardDescription>
-                {filters.month && filters.month !== "all"
-                  ? `${monthLabel(filters.month)} message volume, stacked by category`
-                  : "Five-month message volume, stacked by category"}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <TopClientsChart clients={aggregates.topClients} />
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Monthly breakdown</CardTitle>
-              <CardDescription>Usage, billing and collection by month</CardDescription>
-            </CardHeader>
-            <CardContent className="px-0 pb-0">
-              <MonthlyBreakdownTable months={months} settings={dataset.settings} />
-            </CardContent>
-          </Card>
-        </section>
-
-        <Card className="mb-6">
-          <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
-            <div>
-              <CardTitle>Per-client usage</CardTitle>
-              <CardDescription>
-                Total messages, marketing vs utility split and billing from{" "}
-                {filters.month && filters.month !== "all"
-                  ? monthLabel(filters.month)
-                  : rangeLabel(dataset.months)}
-                . Click a row for the monthly breakdown.
-              </CardDescription>
-            </div>
-            <Badge variant="secondary" className="shrink-0">
-              {num(aggregates.clients.length)} clients
-            </Badge>
-          </CardHeader>
-          <CardContent className="px-5">
-            <ClientUsageTable clients={aggregates.clients} showContacts={!isStatic} />
-          </CardContent>
-        </Card>
-
-        <Card className="mb-6">
-          <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
-            <div>
-              <CardTitle>Client master &amp; prepaid / postpaid book</CardTitle>
-              <CardDescription>
-                Account status, billing model, November bill, balance and POC details from the
-                billing sheet.
-              </CardDescription>
-            </div>
-            <Badge variant="outline" className="shrink-0">
-              Prepaid + postpaid
-            </Badge>
-          </CardHeader>
-          <CardContent className="p-0 pt-1">
-            <ClientDirectory
-              clients={aggregates.clients}
-              lastMonthLabel={lastMonth ? monthLabel(lastMonth.month) : "—"}
-              showContacts={!isStatic}
-              planLocked={Boolean(filters.service && filters.service !== "all")}
-            />
-          </CardContent>
-        </Card>
-
-        {isStatic ? null : (
-          <SyncPanel
-            dataset={dataset}
-            syncing={syncing}
-            importing={importing}
-            onSync={handleSync}
-            onImport={handleImport}
-            onReset={handleReset}
-          />
-        )}
-
-        <footer className="mt-8 flex flex-col items-start justify-between gap-2 border-t border-border pt-5 text-[11px] text-muted-foreground sm:flex-row sm:items-center">
-          <p>
-            NRT Doctors WABA billing dashboard ·{" "}
-            {isStatic ? "static snapshot" : "local SQLite"} ·{" "}
-            {dataset.source === "seed" ? "sample data" : "synced data"} · generated{" "}
-            <span suppressHydrationWarning>{new Date(dataset.generatedAt).toLocaleString("en-IN")}</span>
-          </p>
-          <p>
-            {rangeLabel(dataset.months)} · {num(totals.total)} messages · {money(totals.paid)}{" "}
-            collected
-          </p>
-        </footer>
-      </main>
-
-      {notice ? (
-        <div
-          role="status"
-          className={cn(
-            "fixed bottom-5 right-5 z-50 flex w-[min(92vw,380px)] items-start gap-3 rounded-xl border p-4 text-sm shadow-xl",
-            notice.tone === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-100"
-              : "border-rose-200 bg-rose-50 text-rose-900 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-100",
-          )}
-        >
-          {notice.tone === "success" ? (
-            <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
-          ) : (
-            <AlertCircle className="mt-0.5 size-4 shrink-0" />
-          )}
-          <p className="flex-1 leading-relaxed">{notice.text}</p>
-          <button
-            type="button"
-            onClick={() => setNotice(null)}
-            className="rounded p-0.5 opacity-60 hover:opacity-100"
-            aria-label="Dismiss"
-          >
-            <X className="size-4" />
-          </button>
-        </div>
-      ) : null}
-    </div>
-  );
-}
