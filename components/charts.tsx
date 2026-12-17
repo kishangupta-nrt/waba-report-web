@@ -1,23 +1,31 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  ComposedChart,
-  Line,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 import { categoryColors } from "@/lib/colors";
 import { compactNum, money, num, pct } from "@/lib/format";
 import type { ClientAggregate, MonthAggregate, StatusMixEntry } from "@/lib/types";
+
+type RechartsModule = typeof import("recharts");
+
+let rechartsPromise: Promise<RechartsModule> | null = null;
+function loadRecharts(): Promise<RechartsModule> {
+  rechartsPromise ??= import("recharts");
+  return rechartsPromise;
+}
+
+function useRecharts(): RechartsModule | null {
+  const [lib, setLib] = useState<RechartsModule | null>(null);
+  useEffect(() => {
+    let active = true;
+    void loadRecharts().then((module) => {
+      if (active) setLib(module);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+  return lib;
+}
 
 const MONEY_KEYS = new Set(["billed", "paid", "pending"]);
 const PERCENT_KEYS = new Set(["collectionPct"]);
@@ -64,6 +72,13 @@ function useMeasuredWidth<T extends HTMLElement>() {
     return () => observer.disconnect();
   }, []);
   return [ref, width] as const;
+}
+
+function useChartBase() {
+  const lib = useRecharts();
+  const isTouch = useTouchTooltip();
+  const reduced = usePrefersReducedMotion();
+  return { lib, isTouch, reduced };
 }
 
 function formatValue(dataKey: string | undefined, value: number): string {
@@ -119,9 +134,17 @@ function ChartTooltip({ active, payload, label }: any) {
 const axisTick = { fontSize: 10.5, fill: "var(--muted-foreground)" } as const;
 const axisTickStrong = { fontSize: 11, fill: "var(--foreground)", fontWeight: 500 } as const;
 
-function CategoryXAxis() {
+function tooltipInteraction(isTouch: boolean) {
+  return {
+    content: <ChartTooltip />,
+    trigger: isTouch ? ("click" as const) : ("hover" as const),
+    cursor: { fill: "var(--muted)", opacity: 0.45 },
+  };
+}
+
+function CategoryXAxis({ lib }: { lib: RechartsModule }) {
   return (
-    <XAxis
+    <lib.XAxis
       dataKey="label"
       tickLine={false}
       axisLine={false}
@@ -132,9 +155,15 @@ function CategoryXAxis() {
   );
 }
 
+function ChartLoading({ className }: { className: string }) {
+  return <div className={`${className} animate-pulse rounded-2xl bg-muted/60`} />;
+}
+
 export function VolumeTrendChart({ months }: { months: MonthAggregate[] }) {
-  const isTouch = useTouchTooltip();
-  const reduced = usePrefersReducedMotion();
+  const { lib, isTouch, reduced } = useChartBase();
+  if (!lib) return <ChartLoading className="h-[250px] w-full sm:h-[300px] xl:h-[320px]" />;
+  const { ResponsiveContainer, BarChart, CartesianGrid, YAxis, Tooltip, Bar } = lib;
+
   return (
     <div className="h-[250px] w-full min-w-0 sm:h-[300px] xl:h-[320px]">
       <ResponsiveContainer width="100%" height="100%">
@@ -162,7 +191,7 @@ export function VolumeTrendChart({ months }: { months: MonthAggregate[] }) {
             </linearGradient>
           </defs>
           <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 6" />
-          <CategoryXAxis />
+          <CategoryXAxis lib={lib} />
           <YAxis
             tickLine={false}
             axisLine={false}
@@ -170,11 +199,7 @@ export function VolumeTrendChart({ months }: { months: MonthAggregate[] }) {
             width={44}
             tickFormatter={(value: number) => compactNum(value)}
           />
-          <Tooltip
-            content={<ChartTooltip />}
-            trigger={isTouch ? "click" : "hover"}
-            cursor={{ fill: "var(--muted)", opacity: 0.45 }}
-          />
+          <Tooltip {...tooltipInteraction(isTouch)} />
           <Bar
             dataKey="marketing"
             name="Marketing"
@@ -215,8 +240,9 @@ export function VolumeTrendChart({ months }: { months: MonthAggregate[] }) {
 }
 
 export function RevenueChart({ months }: { months: MonthAggregate[] }) {
-  const isTouch = useTouchTooltip();
-  const reduced = usePrefersReducedMotion();
+  const { lib, isTouch, reduced } = useChartBase();
+  if (!lib) return <ChartLoading className="h-[250px] w-full sm:h-[300px] xl:h-[320px]" />;
+  const { ResponsiveContainer, ComposedChart, CartesianGrid, YAxis, Tooltip, Bar, Line } = lib;
   return (
     <div className="h-[250px] w-full min-w-0 sm:h-[300px] xl:h-[320px]">
       <ResponsiveContainer width="100%" height="100%">
@@ -236,7 +262,7 @@ export function RevenueChart({ months }: { months: MonthAggregate[] }) {
             </linearGradient>
           </defs>
           <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 6" />
-          <CategoryXAxis />
+          <CategoryXAxis lib={lib} />
           <YAxis
             yAxisId="money"
             tickLine={false}
@@ -256,11 +282,7 @@ export function RevenueChart({ months }: { months: MonthAggregate[] }) {
             width={36}
             tickFormatter={(value: number) => `${value}%`}
           />
-          <Tooltip
-            content={<ChartTooltip />}
-            trigger={isTouch ? "click" : "hover"}
-            cursor={{ fill: "var(--muted)", opacity: 0.45 }}
-          />
+          <Tooltip {...tooltipInteraction(isTouch)} />
           <Bar
             yAxisId="money"
             dataKey="paid"
@@ -305,9 +327,10 @@ export function TopClientsChart({
   clients: ClientAggregate[];
   totalCount?: number;
 }) {
-  const isTouch = useTouchTooltip();
-  const reduced = usePrefersReducedMotion();
+  const { lib, isTouch, reduced } = useChartBase();
   const [wrapRef, width] = useMeasuredWidth<HTMLDivElement>();
+  if (!lib) return <ChartLoading className="h-[300px] w-full sm:h-[340px]" />;
+  const { ResponsiveContainer, BarChart, CartesianGrid, XAxis, YAxis, Tooltip, Bar } = lib;
   const compact = width > 0 && width < 460;
   const labelLimit = compact ? 14 : 24;
   const shown = clients.slice(0, 8);
@@ -359,11 +382,7 @@ export function TopClientsChart({
               axisLine={false}
               tick={axisTickStrong}
             />
-            <Tooltip
-              content={<ChartTooltip />}
-              trigger={isTouch ? "click" : "hover"}
-              cursor={{ fill: "var(--muted)", opacity: 0.45 }}
-            />
+            <Tooltip {...tooltipInteraction(isTouch)} />
             <Bar
               dataKey="marketing"
               name="Marketing"
@@ -408,8 +427,9 @@ export function StatusDonut({
   total: number;
   centerLabel: string;
 }) {
-  const isTouch = useTouchTooltip();
-  const reduced = usePrefersReducedMotion();
+  const { lib, isTouch, reduced } = useChartBase();
+  if (!lib) return <ChartLoading className="mx-auto h-[172px] w-[172px] rounded-full" />;
+  const { ResponsiveContainer, PieChart, Pie, Cell, Tooltip } = lib;
   return (
     <div className="flex min-w-0 flex-col items-center gap-4 sm:flex-row xl:flex-col">
       <div className="relative h-[172px] w-[172px] shrink-0">
