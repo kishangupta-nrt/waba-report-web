@@ -286,7 +286,7 @@ export function LiveDashboard({ initialDataset, mode = "live" }: { initialDatase
     setFilters((prev) => ({ ...prev, [key]: key === "search" ? "" : "all" }));
   }
 
-  function snapshotDateStr = new Date(dataset.generatedAt).toLocaleDateString("en-IN", {
+  const snapshotDateStr = new Date(dataset.generatedAt).toLocaleDateString("en-IN", {
     day: "2-digit",
     month: "short",
     year: "numeric",
