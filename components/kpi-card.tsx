@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import type { LucideIcon } from "lucide-react";
-import { ArrowDownRight, ArrowUpRight, Sparkles } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Sparkline } from "@/components/sparkline";
 import { cn } from "@/lib/utils";
@@ -126,12 +126,7 @@ export function KpiCard({
       </div>
 
       {footer ? <div className="mt-3">{footer}</div> : null}
-      {tone === "emerald" && delta === undefined && label.toLowerCase().includes("total") ? (
-        <Sparkles
-          className="pointer-events-none absolute bottom-3 right-4 size-4 text-emerald-500/30"
-          aria-hidden="true"
-        />
-      ) : null}
+      {tone === "emerald" && delta === undefined && label.toLowerCase().includes("total") : null}
     </Card>
   );
 }

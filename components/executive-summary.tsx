@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ArrowDownRight, CheckCircle2, Info, Sparkles } from "lucide-react";
+import { AlertTriangle, ArrowDownRight, CheckCircle2, Info } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import type { Insight, InsightTone } from "@/lib/insights";
 import { cn } from "@/lib/utils";
@@ -47,7 +47,7 @@ export function ExecutiveSummary({
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <div className="mb-1.5 inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/8 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-primary">
-            <Sparkles className="size-3" /> Signals
+            Signals
           </div>
           <h2
             id="executive-summary-title"

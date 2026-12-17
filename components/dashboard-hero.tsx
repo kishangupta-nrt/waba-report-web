@@ -7,7 +7,6 @@ import {
   Download,
   ExternalLink,
   Printer,
-  Sparkles,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -21,7 +20,7 @@ function HeroBadges({ dataset, sourceLabel }: { dataset: Dataset; sourceLabel: s
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Badge variant="outline" className="border-border/80 bg-card/70 backdrop-blur">
-        <Sparkles className="size-3 text-primary" /> Stakeholder report · {rangeLabel(dataset.months)}
+        WABA report · {rangeLabel(dataset.months)}
       </Badge>
       <Badge variant={isSeed ? "warning" : "success"} className="backdrop-blur">
         {isSeed ? <AlertCircle className="size-3" /> : <CheckCircle2 className="size-3" />}
