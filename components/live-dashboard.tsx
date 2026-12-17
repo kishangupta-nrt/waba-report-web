@@ -596,6 +596,7 @@ export function LiveDashboard({ initialDataset, mode = "live" }: { initialDatase
               icon={MessageSquare}
               tone="emerald"
               delta={totals.lastMonthDeltaPct}
+              className="min-h-[150px]"
             />
             <KpiCard
               label="Marketing messages"
@@ -603,6 +604,7 @@ export function LiveDashboard({ initialDataset, mode = "live" }: { initialDatase
               hint={`${pct(totals.total ? (totals.marketing / totals.total) * 100 : 0)} of volume`}
               icon={Megaphone}
               tone="violet"
+              className="min-h-[150px]"
             />
             <KpiCard
               label="Utility messages"
@@ -610,6 +612,7 @@ export function LiveDashboard({ initialDataset, mode = "live" }: { initialDatase
               hint={`${pct(totals.total ? (totals.utility / totals.total) * 100 : 0)} of volume`}
               icon={Zap}
               tone="sky"
+              className="min-h-[150px]"
             />
             <KpiCard
               label="Collected"
@@ -617,6 +620,7 @@ export function LiveDashboard({ initialDataset, mode = "live" }: { initialDatase
               hint={`${pct(totals.collectionPct)} of ${money(totals.billed)} billed`}
               icon={Wallet}
               tone="emerald"
+              className="min-h-[150px]"
             />
             <KpiCard
               label="Pending"
@@ -624,6 +628,7 @@ export function LiveDashboard({ initialDataset, mode = "live" }: { initialDatase
               hint={`${pct(totals.billed ? (totals.pending / totals.billed) * 100 : 0)} of billed outstanding`}
               icon={AlertCircle}
               tone="rose"
+              className="min-h-[150px]"
             />
             <KpiCard
               label="Client accounts"
@@ -631,6 +636,7 @@ export function LiveDashboard({ initialDataset, mode = "live" }: { initialDatase
               hint={`${totals.activeClients} active · ${totals.prepaidClients} prepaid · ${totals.postpaidClients} postpaid`}
               icon={Users}
               tone="slate"
+              className="min-h-[150px]"
             />
           </motion.div>
         </section>

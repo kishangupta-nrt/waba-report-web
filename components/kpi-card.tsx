@@ -36,7 +36,7 @@ export function KpiCard({
 }: KpiCardProps) {
   const deltaIsGood = deltaTone === "inverse" ? (delta ?? 0) <= 0 : (delta ?? 0) >= 0;
   return (
-    <Card className="relative overflow-hidden p-5">
+    <Card className={cn("relative overflow-hidden p-5", className)} />
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
